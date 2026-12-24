@@ -180,7 +180,8 @@ struct ReadableMath {
         if usesSmallCharacters, runs.allSatisfy({ $0.level == 0 }), let small = Self.mapped(tight, raised ? Self.raised : Self.lowered) {
             return [MathRun(text: small)]
         }
-        return runs.map { MathRun(text: $0.text, level: $0.level + (raised ? 1 : -1)) }
+        // Small text has no room for the spaces around a sign, as in i=1.
+        return runs.map { MathRun(text: $0.text.replacingOccurrences(of: " ([=<>→≤≥∈]) ", with: "$1", options: .regularExpression), level: $0.level + (raised ? 1 : -1)) }
     }
 
     // MARK: Writing

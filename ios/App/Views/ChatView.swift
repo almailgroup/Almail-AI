@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ChatView: View {
     @Environment(ChatStore.self) private var store
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var renaming: Chat?
     @State private var newName = ""
 
@@ -55,6 +56,8 @@ struct ChatView: View {
                 Text(chat.title).font(.headline).lineLimit(1)
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
             }
+            // Stays clear of the buttons on either side.
+            .frame(maxWidth: sizeClass == .regular ? 420 : 220)
             .contentShape(.rect)
         }
         .tint(.primary)

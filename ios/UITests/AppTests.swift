@@ -43,6 +43,16 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(match.waitForExistence(timeout: 15), "Can't see “\(text)”", file: file, line: line)
     }
 
+    private func choose(_ item: String) {
+        app.buttons[item].tap()
+        if app.buttons[item].waitForNonExistence(timeout: 4) { return }
+        snap("A tap did nothing: \(item)")
+        app.buttons[item].press(forDuration: 0.2)
+        if app.buttons[item].waitForNonExistence(timeout: 4) { return }
+        snap("A press did nothing: \(item)")
+        app.buttons[item].coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+    }
+
     private func scrollUp() {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
     }
@@ -51,6 +61,7 @@ final class AppTests: XCTestCase {
     private func checkAnswerIsOnScreen(line: UInt = #line) {
         let answer = app.descendants(matching: .any).matching(identifier: "answer").firstMatch
         XCTAssertGreaterThan(answer.frame.minY, app.navigationBars.firstMatch.frame.maxY, "The reply is behind the top bar", line: line)
+        XCTAssertGreaterThan(answer.frame.minX, 10, "The reply has moved sideways", line: line)
     }
 
     func testFirstMessageAsksToAgree() {
@@ -96,6 +107,8 @@ final class AppTests: XCTestCase {
         see("Enjoy your")
         app.buttons.matching(NSPredicate(format: "label == %@", "Try again")).allElementsBoundByIndex.last?.tap()
         see("Version 2 of 2")
+        let last = app.descendants(matching: .any).matching(identifier: "answer").allElementsBoundByIndex.last
+        XCTAssertGreaterThan(last?.frame.minX ?? 0, 10, "The reply has moved sideways")
         snap("09 Versions, light")
         app.buttons["Previous version"].firstMatch.tap()
         see("Version 1 of 2")
@@ -105,13 +118,17 @@ final class AppTests: XCTestCase {
         launch()
         send("Plan a weekend trip to Failaka island")
         see("Enjoy your")
+        app.navigationBars.buttons["Plan a weekend trip to Failaka island"].tap()
+        XCTAssertTrue(app.buttons["Rename"].waitForExistence(timeout: 5))
+        snap("09 Chat options")
+        choose("Pin")
         app.navigationBars.buttons.firstMatch.tap()
-        see("Search chats")
+        see("Pinned")
         snap("10 Chats")
         let row = app.staticTexts["Plan a weekend trip to Failaka island"].firstMatch
         row.swipeRight()
-        app.buttons["Pin"].firstMatch.tap()
-        see("Pinned")
+        app.buttons["Unpin"].firstMatch.tap()
+        see("Today")
 
         let search = app.searchFields.firstMatch
         search.tap()
@@ -161,7 +178,7 @@ final class AppTests: XCTestCase {
         app.buttons["Add files and tools"].tap()
         XCTAssertTrue(app.buttons["Think longer"].waitForExistence(timeout: 5))
         snap("17 Add menu")
-        app.buttons["Think longer"].tap()
+        choose("Think longer")
         XCTAssertTrue(app.buttons["Turn off Think longer"].waitForExistence(timeout: 5))
         send("A few words")
         see("Thinking longer")

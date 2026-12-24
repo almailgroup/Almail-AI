@@ -45,19 +45,21 @@ jobs:
           xcodebuild build-for-testing -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DESTINATION" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tee build.log | xcbeautify --renderer github-actions
       - name: Test the logic
-        run: ./test.sh UnitTests
+        run: ./test.sh Logic UnitTests
       - name: Test the screens
         if: ${{ !cancelled() }}
-        run: ./test.sh UITests
+        run: ./test.sh Screens UITests
+      - name: Test on an iPad
+        if: ${{ !cancelled() && matrix.runner == 'xcode-27' }}
+        env:
+          DESTINATION: platform=iOS Simulator,name=iPad (A16),OS=27.2
+        run: ./test.sh iPad UITests/AppTests/testFirstMessageAsksToAgree
       - name: Check the App Store build
         if: ${{ !cancelled() && matrix.runner == 'xcode-27' }}
-        run: ./archive.sh 1
-      - name: Collect the screenshots
-        if: always()
         run: |
-          if [ -d build/UITests.xcresult ]; then
-            xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path screenshots
-          fi
+          ./archive.sh 1
+          find build/AlmailAI.xcarchive/Products -maxdepth 6 | tee archive-contents.log
+          plutil -p build/AlmailAI.xcarchive/Products/Applications/AlmailAI.app/Info.plist | tee -a archive-contents.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

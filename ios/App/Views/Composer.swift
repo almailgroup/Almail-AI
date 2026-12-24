@@ -81,12 +81,12 @@ struct Composer: View {
         } label: {
             Image(systemName: "plus")
                 .font(.title3.weight(.medium))
-                .frame(width: 48, height: 48)
-                .contentShape(.circle)
+                .frame(width: 26, height: 26)
         }
         .menuOrder(.fixed)
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
         .glassEffectID("add", in: glass)
         .accessibilityLabel("Add files and tools")
     }
