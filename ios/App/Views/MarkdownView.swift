@@ -90,7 +90,7 @@ private struct CodeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(verbatim: language).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: language).font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
                 Spacer()
                 CopyButton(text: text).font(.caption).foregroundStyle(.secondary).buttonStyle(.plain)
             }
@@ -135,6 +135,25 @@ private struct TableView: View {
             }
         }
         .background(.fill.quaternary, in: .rect(cornerRadius: 16))
+        // VoiceOver reads a row at a time, with the name of each column.
+        .accessibilityChildren {
+            VStack(spacing: 0) {
+                ForEach(Array(spokenRows.enumerated()), id: \.offset) { _, row in
+                    Color.clear.accessibilityElement().accessibilityLabel(row)
+                }
+            }
+        }
+    }
+
+    private var spokenRows: [String] {
+        let names = table.header.map(PlainText.inline)
+        return table.rows.map { cells in
+            cells.enumerated().map { index, cell in
+                let name = index < names.count ? names[index] : ""
+                return name.isEmpty ? PlainText.inline(cell) : "\(name): \(PlainText.inline(cell))"
+            }
+            .joined(separator: ", ")
+        }
     }
 
     private func alignment(of column: Int) -> HorizontalAlignment {

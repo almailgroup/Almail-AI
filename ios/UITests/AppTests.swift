@@ -43,14 +43,14 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(match.waitForExistence(timeout: 15), "Can't see “\(text)”", file: file, line: line)
     }
 
-    private func choose(_ item: String) {
+    /// Picks from an open menu. One tap has to be enough: on iOS 27 a menu once ignored them all.
+    private func choose(_ item: String, line: UInt = #line) {
         app.buttons[item].tap()
-        if app.buttons[item].waitForNonExistence(timeout: 4) { return }
-        snap("A tap did nothing: \(item)")
-        app.buttons[item].press(forDuration: 0.2)
-        if app.buttons[item].waitForNonExistence(timeout: 4) { return }
-        snap("A press did nothing: \(item)")
-        app.buttons[item].coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons[item].waitForNonExistence(timeout: 5), "“\(item)” did nothing", line: line)
+    }
+
+    private func waitUntilFinished(line: UInt = #line) {
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 20), "The reply never ended", line: line)
     }
 
     private func scrollUp() {
@@ -106,7 +106,9 @@ final class AppTests: XCTestCase {
         app.buttons["Cancel"].tap()
         send("coffee")
         see("Enjoy your")
+        waitUntilFinished()
         app.buttons.matching(NSPredicate(format: "label == %@", "Try again")).allElementsBoundByIndex.last?.tap()
+        waitUntilFinished()
         see("Version 2 of 2")
         let last = app.descendants(matching: .any).matching(identifier: "answer").allElementsBoundByIndex.last
         XCTAssertGreaterThanOrEqual(last?.frame.minX ?? -1, 0, "The reply has moved sideways")
@@ -230,10 +232,20 @@ final class AppTests: XCTestCase {
         launch()
         see("How can I help?")
         // Contrast can't be measured over moving glass, so it's judged by eye.
-        try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait])
+        try audit([.elementDetection, .hitRegion, .sufficientElementDescription, .trait])
         send("coffee")
         see("Enjoy your")
-        try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait])
+        try audit([.hitRegion, .sufficientElementDescription, .trait])
+    }
+
+    /// Finds every problem before failing, so they can be fixed together.
+    private func audit(_ kinds: XCUIAccessibilityAuditType, line: UInt = #line) throws {
+        var problems: [String] = []
+        try app.performAccessibilityAudit(for: kinds) { issue in
+            problems.append("\(issue.compactDescription): “\(issue.element?.label ?? "?")” \(issue.element?.frame ?? .zero)")
+            return true
+        }
+        XCTAssertEqual(problems, [], line: line)
     }
 
     func testMovingBackgroundAndHomeScreen() {

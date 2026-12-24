@@ -3,6 +3,7 @@ import SwiftUI
 struct ChatView: View {
     @Environment(ChatStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @State private var renaming: Chat?
     @State private var newName = ""
 
@@ -28,7 +29,8 @@ struct ChatView: View {
     private var toolbar: some ToolbarContent {
         if isEmpty {
             ToolbarItem(placement: .principal) {
-                Wordmark().foregroundStyle(Color.primary).frame(height: 17)
+                // Plain black or white. The bar tints "primary" with what is behind it.
+                Wordmark().foregroundStyle(colorScheme == .dark ? Color.white : .black).frame(height: 17)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
