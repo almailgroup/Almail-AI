@@ -53,7 +53,10 @@ jobs:
         if: ${{ !cancelled() && matrix.runner == 'xcode-27' }}
         env:
           DESTINATION: platform=iOS Simulator,name=iPad (A16),OS=27.2
-        run: ./test.sh iPad UITests/AppTests/testFirstMessageAsksToAgree
+        run: |
+          xcrun simctl shutdown all
+          xcrun simctl bootstatus "iPad (A16)" -b
+          ./test.sh iPad UITests/AppTests/testFirstMessageAsksToAgree
       - name: Check the App Store build
         if: ${{ !cancelled() && matrix.runner == 'xcode-27' }}
         run: |

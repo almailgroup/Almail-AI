@@ -21,6 +21,8 @@ struct ReplyParserTests {
     }
 
     @Test func leavesOutWhatItDoesNotKnow() {
+        // It may pause to calculate halfway, and newer servers say more than this app needs.
+        #expect(events("{\"type\":\"text\",\"text\":\"a\"}\n{\"type\":\"status\",\"state\":\"calculating\"}\n{\"type\":\"done\",\"model\":\"x\"}") == [.text("a"), .status(.calculating), .done])
         #expect(events("{\"type\":\"sources\",\"links\":[]}\n{\"type\":\"status\",\"state\":\"dancing\"}\n\nnot json\n{\"type\":\"done\"}") == [.done])
     }
 

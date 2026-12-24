@@ -50,9 +50,14 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { finish() }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { finish() }
+
+    /// Lets other sound play normally again, unless another reply is being read by now.
+    private nonisolated func finish() {
         Task { @MainActor in
-            if !self.synthesizer.isSpeaking { self.speakingID = nil }
+            guard !synthesizer.isSpeaking else { return }
+            speakingID = nil
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }

@@ -28,7 +28,7 @@ struct ChatView: View {
     private var toolbar: some ToolbarContent {
         if isEmpty {
             ToolbarItem(placement: .principal) {
-                Wordmark().frame(height: 17)
+                Wordmark().foregroundStyle(Color.primary).frame(height: 17)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

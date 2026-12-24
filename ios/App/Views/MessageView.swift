@@ -61,7 +61,8 @@ struct MessageView: View, Equatable {
                     .accessibilityIdentifier("answer")
             }
             if let live {
-                if message.text.isEmpty { WaitingView(live: live, isThinkingLonger: message.thinkLonger) }
+                // It may stop to calculate halfway through as well.
+                if message.text.isEmpty || live.state != nil { WaitingView(live: live, isThinkingLonger: message.thinkLonger) }
             } else {
                 ending
                 if !message.text.isEmpty { actions }

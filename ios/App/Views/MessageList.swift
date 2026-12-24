@@ -8,6 +8,7 @@ struct MessageList: View {
     @State private var isFollowing = true
     @State private var isTall = false
     @State private var isNearEnd = true
+    @State private var barHeight: CGFloat = 0
     @State private var highlighted: String?
 
     private static let end = "end"
@@ -39,7 +40,17 @@ struct MessageList: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         // A chat that fits on the screen starts at the top, and has nothing to follow.
         .defaultScrollAnchor(isFollowing && isTall ? .bottom : .top, for: .sizeChanges)
-        .scrollEdgeEffectStyle(.soft, for: .all)
+        // Words fade out before they reach the title, so the two never overlap.
+        .scrollEdgeEffectHidden(true, for: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: .clear, location: 0.86), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: barHeight + 6)
+                Rectangle()
+            }
+            .ignoresSafeArea()
+        }
         .scrollDismissesKeyboard(.interactively)
         .modifier(MinimizingToolbar())
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in

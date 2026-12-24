@@ -64,9 +64,11 @@ private struct ListView: View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
-                    marker(item.marker)
+                    marker(item.marker).textSelection(.disabled)
                     BlocksView(blocks: item.blocks, spacing: 7)
                 }
+                // VoiceOver reads the number and its line together, but goes through longer items part by part.
+                .accessibilityElement(children: item.blocks.count == 1 ? .combine : .contain)
             }
         }
     }

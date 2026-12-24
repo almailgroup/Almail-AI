@@ -24,6 +24,22 @@ struct LiveReply: Equatable {
     var state: ReplyState?
 }
 
+/// Asks iOS for a little more time once the app is no longer on screen.
+/// It has to be given back when it runs out, or iOS closes the app.
+@MainActor
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() }
+    }
+
+    func end() {
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 /// Every chat, and everything that can be done with one.
 @MainActor @Observable
 final class ChatStore {
@@ -197,9 +213,9 @@ final class ChatStore {
         let request = ReplyRequest(history: history, instructions: settings.instructions, think: think) { payload(of: $0) }
         live[id] = LiveReply(messageID: answer)
         // A little time to finish if the person switches to another app.
-        let background = UIApplication.shared.beginBackgroundTask()
+        let background = BackgroundTime()
         tasks[id] = Task {
-            defer { UIApplication.shared.endBackgroundTask(background) }
+            defer { background.end() }
             var failure: ReplyFailure?
             var lastSave = Date.distantPast
             var hasStarted = false
@@ -212,6 +228,7 @@ final class ChatStore {
                     case .text(let text):
                         if !hasStarted { play(.replyStarted) }
                         hasStarted = true
+                        if live[id]?.state != nil { live[id]?.state = nil }
                         change(id, save: false) { $0.update(answer) { $0.text += text } }
                         // Kept as it arrives, so closing the app loses next to nothing.
                         if Date.now.timeIntervalSince(lastSave) > 0.4 {

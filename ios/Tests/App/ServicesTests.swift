@@ -169,6 +169,20 @@ struct ChatStoreTests {
         #expect(store.current?.path.last?.status == .stopped)
     }
 
+    @Test func showsWhatHappensAfterTheFirstWords() async throws {
+        let store = store(Script(events: [.status(.thinking), .text("First, "), .status(.calculating)], isEndless: true))
+        store.draft.text = "Hi"
+        store.send()
+        try await wait(for: store) { store.liveReply?.state == .calculating }
+        #expect(store.current?.path.last?.text == "First, ")
+
+        let other = self.store(Script(events: [.status(.thinking), .text("Done")], isEndless: true))
+        other.draft.text = "Hi"
+        other.send()
+        try await wait(for: other) { other.current?.path.last?.text == "Done" }
+        #expect(other.liveReply?.state == nil)
+    }
+
     @Test func continuesACutReplyInTheSameMessage() async throws {
         let store = store(Script(events: [.text("Half. ")], failure: ReplyFailure(.cut)))
         store.draft.text = "Hi"

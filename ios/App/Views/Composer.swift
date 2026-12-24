@@ -21,12 +21,15 @@ struct Composer: View {
             if let left = store.messagesLeft, left <= 5, store.liveReply == nil {
                 Text("Messages left today: \(left)").font(.caption).foregroundStyle(.secondary)
             }
-            GlassEffectContainer(spacing: 10) {
-                HStack(alignment: .bottom, spacing: 8) {
-                    addMenu
-                    field
-                    if let action {
-                        actionButton(action)
+            HStack(alignment: .bottom, spacing: 8) {
+                // On its own, because iOS 27 ignores taps in a menu that opens from a shared piece of glass.
+                addMenu
+                GlassEffectContainer(spacing: 10) {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        field
+                        if let action {
+                            actionButton(action)
+                        }
                     }
                 }
             }
@@ -81,13 +84,13 @@ struct Composer: View {
         } label: {
             Image(systemName: "plus")
                 .font(.title3.weight(.medium))
-                .frame(width: 26, height: 26)
+                .frame(width: 18, height: 18)
         }
         .menuOrder(.fixed)
+        .tint(.primary)
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .controlSize(.large)
-        .glassEffectID("add", in: glass)
         .accessibilityLabel("Add files and tools")
     }
 
@@ -152,7 +155,7 @@ struct Composer: View {
         .padding(.leading, 18)
         .padding(.trailing, 6)
         .frame(minHeight: 48)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .glassEffectID("field", in: glass)
     }
 
