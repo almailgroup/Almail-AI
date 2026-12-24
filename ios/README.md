@@ -28,7 +28,7 @@ Chats stay on the device. Before the first message, the app asks people to agree
 
 You don't need a Mac. Each change to this folder makes GitHub build the app on its own Macs and test it on iOS 26 and iOS 27. Screenshots are kept with each run for 14 days: open **Actions**, choose a run of **iOS app**, and look under **Artifacts**.
 
-`project.yml` describes the project, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) turns it into an Xcode project. With a Mac: `brew install xcodegen`, then `xcodegen`, then open `AlmailAI.xcodeproj`.
+`project.yml` describes the project, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) turns it into an Xcode project. With a Mac, run `./generate.sh` and open `AlmailAI.xcodeproj`.
 
 ## Putting it on an iPhone with TestFlight
 
