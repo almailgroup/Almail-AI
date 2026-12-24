@@ -5,20 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Almail AI</title>
     <meta name="description" content="A simple AI assistant." />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#07080b" />
     <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
     <link rel="manifest" href="./assets/manifest.webmanifest" />
     <script>
       // Set the theme before first paint, so a dark reload never flashes white.
       try {
-        var saved = JSON.parse(localStorage.getItem("almail:settings") || "{}").state || {};
-        var dark = saved.theme === "dark" || (saved.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        var saved = JSON.parse(localStorage.getItem("almail:settings") || "{}");
+        var theme = (saved.state || {}).theme || "dark";
+        if (theme === "system" && !saved.version) theme = "dark";
+        var dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.theme = dark ? "dark" : "light";
       } catch (e) {}
     </script>
-    <script type="module" crossorigin src="./assets/index-BJ_i_ZP3.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DzhxA-H7.css">
+    <script type="module" crossorigin src="./assets/index-BmC4928N.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-P0yPUtxw.css">
   </head>
   <body>
     <div id="root"></div>

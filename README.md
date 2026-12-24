@@ -48,7 +48,8 @@ After `npm run deploy`, commit and push to `main` to publish.
 - Tools for a message: search the web, think longer, create an image
 - Chats you can search, pin, rename, download and delete, with undo
 - Formatted replies: tables, lists, highlighted code and math
-- Light and dark themes, and instructions that apply to every chat
+- Slow animated backgrounds: Aurora (the default), Waves, Stars or none
+- Dark and light themes, and instructions that apply to every chat
 - Works on phones and can be installed to the home screen
 
 Shortcuts: `Ctrl/⌘ K` searches chats, `Ctrl/⌘ Shift O` starts a new chat, `Esc`
