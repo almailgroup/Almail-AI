@@ -18,16 +18,7 @@ struct MessageList: View {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                 }
-                ForEach(path) { message in
-                    MessageView(message: message, versions: chat.versions(of: message).map(\.id), live: live(message), isLast: message.id == path.last?.id)
-                        .equatable()
-                        .background {
-                            if highlighted == message.id {
-                                RoundedRectangle(cornerRadius: 16).fill(Color.highlight.opacity(0.18)).padding(-8)
-                            }
-                        }
-                        .id(message.id)
-                }
+                ForEach(path) { row($0, isLast: $0.id == path.last?.id) }
             }
             .scrollTargetLayout()
             .padding(.horizontal, 18)
@@ -46,22 +37,35 @@ struct MessageList: View {
             withAnimation(.snappy) { isAtBottom = isNear }
         }
         .overlay(alignment: .bottom) {
-            if !isAtBottom {
-                Button("Scroll to latest message", systemImage: "arrow.down") {
-                    withAnimation(.snappy) { position.scrollTo(edge: .bottom) }
-                }
-                .labelStyle(.iconOnly)
-                .font(.body.weight(.semibold))
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .controlSize(.large)
-                .padding(.bottom, 10)
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
-            }
+            if !isAtBottom { latestButton }
         }
         // A message just sent is always worth seeing.
         .onChange(of: path.last?.id) { withAnimation(.snappy) { position.scrollTo(edge: .bottom) } }
         .task(id: store.target) { await showTarget() }
+    }
+
+    private func row(_ message: Message, isLast: Bool) -> some View {
+        MessageView(message: message, versions: chat.versions(of: message).map(\.id), live: live(message), isLast: isLast)
+            .equatable()
+            .background {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.highlight.opacity(highlighted == message.id ? 0.18 : 0))
+                    .padding(-8)
+            }
+            .id(message.id)
+    }
+
+    private var latestButton: some View {
+        Button("Scroll to latest message", systemImage: "arrow.down") {
+            withAnimation(.snappy) { position.scrollTo(edge: .bottom) }
+        }
+        .labelStyle(.iconOnly)
+        .font(.body.weight(.semibold))
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .padding(.bottom, 10)
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
 
     private func live(_ message: Message) -> LiveReply? {
