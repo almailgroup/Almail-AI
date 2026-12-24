@@ -43,6 +43,7 @@ extension Chat {
             let from = text.index(found.lowerBound, offsetBy: -24, limitedBy: text.startIndex) ?? text.startIndex
             let to = text.index(found.upperBound, offsetBy: 60, limitedBy: text.endIndex) ?? text.endIndex
             let words = text[from..<to].filter { !"*`#|".contains($0) }.split(whereSeparator: \.isWhitespace)
+                .filter { $0.contains { $0.isLetter || $0.isNumber } }
             return ChatMatch(messageID: message.id, snippet: (from > text.startIndex ? "…" : "") + words.joined(separator: " "))
         }
         let inTitle = title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil

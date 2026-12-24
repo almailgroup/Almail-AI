@@ -10,8 +10,10 @@ struct MathRun: Equatable, Sendable {
 
 /// Turns TeX into text people can read, such as "x² + √(a/b)".
 struct ReadableMath {
-    static func runs(_ tex: String) -> [MathRun] {
-        var reader = ReadableMath(tex)
+    /// Small characters such as ² survive copying. On screen a level looks better, because
+    /// fonts draw those characters at different sizes and don't have them all.
+    static func runs(_ tex: String, usesSmallCharacters: Bool = true) -> [MathRun] {
+        var reader = ReadableMath(tex, usesSmallCharacters: usesSmallCharacters)
         var runs: [MathRun] = []
         for run in reader.read(until: nil) {
             if let last = runs.last, last.level == run.level {
@@ -32,7 +34,10 @@ struct ReadableMath {
     private var index = 0
     private var depth = 0
 
-    private init(_ tex: String) {
+    private let usesSmallCharacters: Bool
+
+    private init(_ tex: String, usesSmallCharacters: Bool) {
+        self.usesSmallCharacters = usesSmallCharacters
         all = Array(tex)
     }
 
@@ -138,7 +143,7 @@ struct ReadableMath {
             // Words keep their spaces and hyphens.
             guard index < all.count, all[index] == "{" else { return argument() }
             let words = self.name()
-            return words.contains("\\") || words.contains("_") || words.contains("^") ? ReadableMath.runs(words) : [MathRun(text: words)]
+            return words.contains("\\") || words.contains("_") || words.contains("^") ? ReadableMath.runs(words, usesSmallCharacters: usesSmallCharacters) : [MathRun(text: words)]
         case "mathbb":
             let letters = self.name()
             return [MathRun(text: String(letters.map { Self.blackboard[$0] ?? $0 }))]
@@ -172,7 +177,7 @@ struct ReadableMath {
         let runs = Self.tidy(argument())
         let text = runs.map(\.text).joined()
         let tight = text.filter { $0 != " " }
-        if runs.allSatisfy({ $0.level == 0 }), let small = Self.mapped(tight, raised ? Self.raised : Self.lowered) {
+        if usesSmallCharacters, runs.allSatisfy({ $0.level == 0 }), let small = Self.mapped(tight, raised ? Self.raised : Self.lowered) {
             return [MathRun(text: small)]
         }
         return runs.map { MathRun(text: $0.text, level: $0.level + (raised ? 1 : -1)) }

@@ -73,7 +73,10 @@ struct Composer: View {
                 Button("Files", systemImage: "folder") { isPickingFiles = true }
             }
             Section {
-                Toggle("Think longer", systemImage: "brain", isOn: Binding { store.thinkLonger } set: { store.thinkLonger = $0; store.play(.toggle) })
+                Button(store.thinkLonger ? "Turn off Think longer" : "Think longer", systemImage: "brain") {
+                    store.thinkLonger.toggle()
+                    store.play(.toggle)
+                }
             }
         } label: {
             Image(systemName: "plus")
@@ -194,6 +197,8 @@ struct Composer: View {
             } else {
                 dictation.cancel()
                 withAnimation(.snappy) { store.send() }
+                // Makes room for the reply. On an iPad there's plenty.
+                if UIDevice.current.userInterfaceIdiom == .phone { isFocused = false }
             }
         } label: {
             Image(systemName: action == .stop ? "stop.fill" : "arrow.up")

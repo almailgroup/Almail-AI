@@ -43,8 +43,14 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(match.waitForExistence(timeout: 15), "Can't see “\(text)”", file: file, line: line)
     }
 
-    private func hideKeyboard() {
-        if app.keyboards.firstMatch.exists { app.scrollViews.firstMatch.swipeDown() }
+    private func scrollUp() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
+    }
+
+    /// A short chat has to stay below the bar at the top.
+    private func checkAnswerIsOnScreen(line: UInt = #line) {
+        let answer = app.descendants(matching: .any).matching(identifier: "answer").firstMatch
+        XCTAssertGreaterThan(answer.frame.minY, app.navigationBars.firstMatch.frame.maxY, "The reply is behind the top bar", line: line)
     }
 
     func testFirstMessageAsksToAgree() {
@@ -61,8 +67,8 @@ final class AppTests: XCTestCase {
         app.buttons["I'm 18 or over, and I agree"].tap()
         see("Enjoy your")
         snap("03 Reply, end")
-        app.scrollViews.firstMatch.swipeDown()
-        app.scrollViews.firstMatch.swipeDown()
+        scrollUp()
+        scrollUp()
         snap("04 Reply, start")
     }
 
@@ -72,11 +78,12 @@ final class AppTests: XCTestCase {
         snap("05 Home, light")
         send("Speak slowly")
         see("One word")
+        checkAnswerIsOnScreen()
         snap("06 Streaming")
         app.buttons["Stop reply"].tap()
         see("This reply was stopped.")
 
-        app.staticTexts["Speak slowly"].press(forDuration: 1.2)
+        app.scrollViews.staticTexts["Speak slowly"].firstMatch.press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
         snap("07 Message menu")
         app.buttons["Edit"].tap()
@@ -87,7 +94,7 @@ final class AppTests: XCTestCase {
         app.buttons["Cancel"].tap()
         send("coffee")
         see("Enjoy your")
-        app.buttons["Try again"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label == %@", "Try again")).allElementsBoundByIndex.last?.tap()
         see("Version 2 of 2")
         snap("09 Versions, light")
         app.buttons["Previous version"].firstMatch.tap()
@@ -139,6 +146,7 @@ final class AppTests: XCTestCase {
         app.buttons["New chat"].firstMatch.tap()
         send("cut")
         see("This reply was interrupted.")
+        checkAnswerIsOnScreen()
         snap("15 Interrupted")
         app.buttons["Continue"].tap()
         see("This is the first half, and this is the rest of it.")
@@ -207,7 +215,6 @@ final class AppTests: XCTestCase {
         try app.performAccessibilityAudit(for: [.elementDetection, .hitRegion, .sufficientElementDescription, .trait])
         send("coffee")
         see("Enjoy your")
-        hideKeyboard()
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait])
     }
 

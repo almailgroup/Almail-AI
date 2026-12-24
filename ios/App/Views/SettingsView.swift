@@ -39,8 +39,10 @@ struct SettingsView: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     } label: {
                         LabeledContent("Language") {
-                            Text(VoiceLanguage.name(Locale.current.language.languageCode?.identifier ?? "en"))
-                            Image(systemName: "arrow.up.forward").font(.footnote)
+                            HStack(spacing: 5) {
+                                Text(VoiceLanguage.name(Locale.current.language.languageCode?.identifier ?? "en"))
+                                Image(systemName: "arrow.up.forward").font(.footnote)
+                            }
                         }
                     }
                     .foregroundStyle(.primary)

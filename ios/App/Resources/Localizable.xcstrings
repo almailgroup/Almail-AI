@@ -251,7 +251,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Almail AI مخصص لمن يبلغون 18 عامًا فأكثر."
+            "value" : "تطبيق Almail AI مخصص لمن يبلغون 18 عامًا فأكثر."
           }
         }
       }
@@ -268,7 +268,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Almail AI مشغول جدًا الآن. حاول بعد قليل."
+            "value" : "الضغط كبير على Almail AI الآن. حاول بعد قليل."
           }
         }
       }
@@ -473,6 +473,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "اسم المحادثة"
+          }
+        }
+      }
+    },
+    "Chat options" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat options"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خيارات المحادثة"
           }
         }
       }

@@ -18,7 +18,6 @@ struct ChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationTitle(isEmpty ? "" : store.current?.title ?? "")
         .toolbar { toolbar }
-        .toolbarTitleMenu { if let chat = store.current, !chat.temporary { menu(for: chat) } }
         .renameAlert($renaming, name: $newName)
     }
 
@@ -41,10 +40,26 @@ struct ChatView: View {
                 .accessibilityAddTraits(store.isTemporary ? .isSelected : [])
             }
         } else {
+            if let chat = store.current, !chat.temporary {
+                ToolbarItem(placement: .principal) { titleMenu(for: chat) }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New chat", systemImage: "square.and.pencil") { withAnimation(.snappy) { store.startNewChat() } }
             }
         }
+    }
+
+    private func titleMenu(for chat: Chat) -> some View {
+        Menu { menu(for: chat) } label: {
+            HStack(spacing: 5) {
+                Text(chat.title).font(.headline).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+            }
+            .contentShape(.rect)
+        }
+        .tint(.primary)
+        .accessibilityLabel(chat.title)
+        .accessibilityHint("Chat options")
     }
 
     @ViewBuilder

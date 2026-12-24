@@ -4,8 +4,10 @@ struct MessageList: View {
     var chat: Chat
 
     @Environment(ChatStore.self) private var store
-    @State private var position = ScrollPosition(edge: .bottom)
-    @State private var isAtBottom = true
+    @State private var position = ScrollPosition(idType: String.self)
+    /// Whether to stay with the newest words. Scrolling up stops that, and coming back starts it again.
+    @State private var isFollowing = true
+    @State private var isTall = false
     @State private var highlighted: String?
 
     var body: some View {
@@ -28,19 +30,26 @@ struct MessageList: View {
         }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(isAtBottom ? .bottom : .top, for: .sizeChanges)
+        // A chat that fits on the screen starts at the top, and has nothing to follow.
+        .defaultScrollAnchor(isFollowing && isTall ? .bottom : .top, for: .sizeChanges)
+        .scrollEdgeEffectStyle(.soft, for: .all)
         .scrollDismissesKeyboard(.interactively)
         .modifier(MinimizingToolbar())
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.visibleRect.maxY >= geometry.contentSize.height + geometry.contentInsets.bottom - 60
-        } action: { _, isNear in
-            withAnimation(.snappy) { isAtBottom = isNear }
+        .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
+            if isTall != new.isTall { isTall = new.isTall }
+            if new.isNearEnd || !new.isTall {
+                follow(true)
+            } else if old.height == new.height, old.room == new.room {
+                follow(false)
+            } else if isFollowing {
+                position.scrollTo(edge: .bottom)
+            }
         }
         .overlay(alignment: .bottom) {
-            if !isAtBottom { latestButton }
+            if isTall, !isFollowing { latestButton }
         }
         // A message just sent is always worth seeing.
-        .onChange(of: path.last?.id) { withAnimation(.snappy) { position.scrollTo(edge: .bottom) } }
+        .onChange(of: path.last?.id) { goToEnd() }
         .task(id: store.target) { await showTarget() }
     }
 
@@ -57,7 +66,7 @@ struct MessageList: View {
 
     private var latestButton: some View {
         Button("Scroll to latest message", systemImage: "arrow.down") {
-            withAnimation(.snappy) { position.scrollTo(edge: .bottom) }
+            goToEnd()
         }
         .labelStyle(.iconOnly)
         .font(.body.weight(.semibold))
@@ -68,6 +77,15 @@ struct MessageList: View {
         .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
 
+    private func goToEnd() {
+        follow(true)
+        if isTall { withAnimation(.snappy) { position.scrollTo(edge: .bottom) } }
+    }
+
+    private func follow(_ follows: Bool) {
+        if isFollowing != follows { withAnimation(.snappy) { isFollowing = follows } }
+    }
+
     private func live(_ message: Message) -> LiveReply? {
         store.live[chat.id].flatMap { $0.messageID == message.id ? $0 : nil }
     }
@@ -75,6 +93,7 @@ struct MessageList: View {
     private func showTarget() async {
         guard let target = store.target, chat.message(target) != nil else { return }
         try? await Task.sleep(for: .milliseconds(150))
+        follow(false)
         position.scrollTo(id: target, anchor: .center)
         withAnimation { highlighted = target }
         store.target = nil
@@ -83,6 +102,21 @@ struct MessageList: View {
             try? await Task.sleep(for: .seconds(1.6))
             withAnimation { highlighted = nil }
         }
+    }
+}
+
+/// How the conversation fits on the screen.
+private struct Fit: Equatable {
+    var height: CGFloat
+    /// What the bars and keyboard leave free.
+    var room: CGFloat
+    var isNearEnd: Bool
+    var isTall: Bool { height > room + 1 }
+
+    init(_ geometry: ScrollGeometry) {
+        height = geometry.contentSize.height
+        room = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
+        isNearEnd = geometry.visibleRect.maxY >= geometry.contentSize.height + geometry.contentInsets.bottom - 60
     }
 }
 

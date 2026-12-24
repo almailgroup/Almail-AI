@@ -75,7 +75,7 @@ private struct ListView: View {
     private func marker(_ marker: MarkdownItem.Marker) -> some View {
         switch marker {
         case .bullet: Text(verbatim: "•").foregroundStyle(.secondary).accessibilityHidden(true)
-        case .number(let number): Text(verbatim: "\(number.formatted(.number.grouping(.never))).").monospacedDigit().foregroundStyle(.secondary)
+        case .number(let number): Text(verbatim: "\(number).").monospacedDigit().foregroundStyle(.secondary)
         case .task(let done): Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(.secondary).accessibilityLabel(done ? "Done" : "Not done")
         }
     }
@@ -185,9 +185,9 @@ enum InlineText {
     }
 
     static func math(_ tex: String, size: Font.TextStyle) -> AttributedString {
-        ReadableMath.runs(tex).reduce(into: AttributedString()) { result, run in
+        ReadableMath.runs(tex, usesSmallCharacters: false).reduce(into: AttributedString()) { result, run in
             var part = AttributedString(run.text)
-            part.font = .system(run.level == 0 ? size : .caption, design: .serif)
+            part.font = .system(run.level == 0 ? size : size == .body ? .caption : .footnote, design: .serif)
             if run.level != 0 { part.baselineOffset = CGFloat(run.level) * (run.level > 0 ? 7 : 4) }
             result += part
         }
