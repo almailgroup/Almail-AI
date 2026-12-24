@@ -9,10 +9,12 @@ final class AppTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(theme: String = "dark", language: String = "en", hasAgreed: Bool = true, reset: Bool = true, more: [String] = []) {
+    private func launch(theme: String = "dark", language: String = "en", hasAgreed: Bool = true, reset: Bool = true, isMoving: Bool = false, more: [String] = []) {
         app = XCUIApplication()
         app.launchArguments = [
             "-standIn", name.filter(\.isLetter), "-reset", reset ? "YES" : "NO", "-theme", theme, "-hasAgreed", hasAgreed ? "YES" : "NO",
+            // A background that never rests makes every step slower.
+            "-movingBackground", isMoving ? "YES" : "NO",
             "-AppleLanguages", "(\(language))", "-AppleLocale", language == "ar" ? "ar_KW" : "en_US",
         ] + more
         app.launch()
@@ -209,8 +211,8 @@ final class AppTests: XCTestCase {
         try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait])
     }
 
-    func testIconOnTheHomeScreen() {
-        launch()
+    func testMovingBackgroundAndHomeScreen() {
+        launch(isMoving: true)
         see("How can I help?")
         XCUIDevice.shared.press(.home)
         snap("27 Home Screen")

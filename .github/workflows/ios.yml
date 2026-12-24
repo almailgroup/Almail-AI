@@ -44,22 +44,22 @@ jobs:
           set -o pipefail
           xcodebuild build-for-testing -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DESTINATION" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tee build.log | xcbeautify --renderer github-actions
-      - name: Test
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DESTINATION" \
-            -derivedDataPath build -resultBundlePath result.xcresult | tee test.log | xcbeautify --renderer github-actions
+      - name: Test the logic
+        run: ./test.sh UnitTests
+      - name: Test the screens
+        if: ${{ !cancelled() }}
+        run: ./test.sh UITests
       - name: Check the App Store build
         if: ${{ !cancelled() && matrix.runner == 'xcode-27' }}
         run: ./archive.sh 1
       - name: Collect the screenshots
-        if: ${{ !cancelled() }}
+        if: always()
         run: |
-          if [ -d result.xcresult ]; then
-            xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots
+          if [ -d build/UITests.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path screenshots
           fi
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: always()
         with:
           name: Screenshots, ${{ matrix.ios }}
           path: |
