@@ -83,7 +83,7 @@ There are no accounts yet.
    it to the Worker under **Bindings**, with the variable name `DB`. The Worker
    sets up its own table. Without it the limits are only approximate.
 5. To check that it's the latest version, open the Worker's address in a
-   browser. It should say `"version":3`.
+   browser. It should say `"version":4`.
 
 If `worker.js` changes, repeat steps 1 and 2. The site works with older versions
 while you do. The iPhone app needs version 2 or later.
@@ -99,9 +99,9 @@ a day for everyone.
 
 To see why a reply was slow or failed, open the Worker's **Logs** in Cloudflare.
 Each try is listed with its model, its time and how it ended. If a model says
-nothing for 8 seconds, the next one is asked as well, and the first to answer is
-used. The slower one is listed as `overtaken`. What people write
-is never logged.
+nothing for 8 seconds, or stalls half way, the next one is asked as well, and
+the first to answer is used. The slower one is listed as `overtaken`. What
+people write is never logged.
 
 Worth knowing:
 

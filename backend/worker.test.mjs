@@ -160,7 +160,7 @@ for (const [name, env] of [["in memory", {}], ["with a database", { DB: d1() }]]
 
 test("tells the site it is ready, without revealing the key", async () => {
   const response = await worker.fetch(new Request("https://worker.test/", { headers: { Origin: SITE } }), { GEMINI_API_KEY: "secret-key" });
-  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true, version: 3 });
+  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true, version: 4 });
 });
 
 test("each person in an office has their own limit, and the office has one too", async () => {
@@ -385,10 +385,10 @@ test("a model that is calculating isn't overtaken, and that shows even after its
   assert.ok(told.filter(({ state }) => state === "calculating").length >= 4);
 
   ownClock();
-  const quiet = gemini(timed([1, working(true)], [25, says("exact", "STOP")]), timed([1, says("a guess", "STOP")]));
+  const quiet = gemini(timed([1, working(true)], [31, working()], [44, says("exact", "STOP")]), timed([1, says("a guess", "STOP")]));
   const second = post({ ...hello, think: true }).then(all);
   await begun(quiet);
-  await seconds(27);
+  await seconds(46);
   assert.equal(said(await second)[0].text, "exact");
   assert.equal(quiet.length, 1);
 });
@@ -418,4 +418,22 @@ test("one model refusing doesn't stop another that is thinking", async () => {
   await begun(none);
   await seconds(11);
   assert.deepEqual(said(await refused), [{ type: "error", code: "blocked" }]);
+});
+
+test("a model that stalls half way is backed up, and the lightest gets a second try", async () => {
+  ownClock();
+  // The real case: the strong models are out of quota, and the light one goes quiet after calculating.
+  const spent = () => new Response("PerDay", { status: 429 });
+  const calls = gemini(spent, spent, timed([2, thought], [3, working(true)], [4, working()]), silent, timed([5, says("518", "STOP")]));
+  const answer = post({ ...hello, think: true }).then(all);
+  await begun(calls);
+  await seconds(35);
+  assert.deepEqual(said(await answer), [{ type: "text", text: "518" }, { type: "done" }]);
+  assert.deepEqual(names(calls), ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-helium", "gemini-3.5-flash-lite"]);
+
+  // One that has just refused isn't asked again.
+  ownClock();
+  const none = gemini(spent);
+  assert.deepEqual(said(await post({ ...hello, think: true }).then(all)), [{ type: "error", code: "quota" }]);
+  assert.equal(none.length, 4);
 });

@@ -15,14 +15,17 @@ const SETTINGS = {
 
   /** Tried in order. If one is busy, slow or out of free quota, the next one is asked too, and the first to answer wins. */
   models: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"],
-  /** The same, for "Think longer". */
-  thinkingModels: ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-helium"],
+  /** The same, for "Think longer". The lightest one is there twice, because it has the most free quota left for a second try. */
+  thinkingModels: ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-helium", "gemini-3.5-flash-lite"],
   /** How long a model may stay silent before the next one is asked too. Thinking out loud isn't silence. */
   patienceSeconds: 8,
+  /** The same for "Think longer", once a model has started. Google lets a calculation run for 30 seconds. */
+  thinkingPatienceSeconds: 15,
+  calculatingPatienceSeconds: 35,
   /** How long to look for an answer before giving up. */
   giveUpSeconds: 50,
   thinkingGiveUpSeconds: 240,
-  /** How long a model may pause once it has started. */
+  /** How long an answer may pause once it has started, and how long to wait when there's nobody left to ask. */
   pauseSeconds: 45,
 
   /** Messages one visitor can send. */
@@ -35,7 +38,7 @@ const SETTINGS = {
   sitePerDay: 500,
 };
 
-const VERSION = 3;
+const VERSION = 4;
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
 const MAX_BODY_BYTES = 14_000_000;
 const MAX_MESSAGES = 60;
@@ -288,9 +291,12 @@ async function* answer({ think, calculates, toBody }, key, stopped) {
     report(attempt, { finished: finish ?? "no ending" });
   };
 
+  const failed = new Set();
   const askNext = () => {
     heard = Date.now();
-    const model = waiting.shift();
+    let model;
+    do model = waiting.shift();
+    while (failed.has(model));
     if (!model) return;
     const attempt = { model, controller: new AbortController(), began: heard, silent: true };
     running.add(attempt);
@@ -307,8 +313,12 @@ async function* answer({ think, calculates, toBody }, key, stopped) {
       const news = inbox.shift();
       if (!news) {
         // One that is thinking longer gets time to finish, because another would only answer worse, sooner.
-        const busy = winner || !waiting.length || (think && [...running].some((attempt) => !attempt.silent));
-        const until = Math.min(winner ? Infinity : deadline, heard + (busy ? SETTINGS.pauseSeconds * 1000 : patience));
+        const working = think ? [...running].filter((attempt) => !attempt.silent && !attempt.stalled) : [];
+        let wait = patience;
+        if (winner || !waiting.length) wait = SETTINGS.pauseSeconds * 1000;
+        else if (working.some((attempt) => attempt.state === "calculating")) wait = SETTINGS.calculatingPatienceSeconds * 1000;
+        else if (working.length) wait = SETTINGS.thinkingPatienceSeconds * 1000;
+        const until = Math.min(winner ? Infinity : deadline, heard + wait);
         if (Date.now() < until) {
           let timer;
           await new Promise((resolve) => {
@@ -323,7 +333,11 @@ async function* answer({ think, calculates, toBody }, key, stopped) {
         } else if (Date.now() >= deadline || !waiting.length) {
           yield { type: "error", code: "slow" };
           return;
-        } else askNext();
+        } else {
+          // Those still running may yet answer, but they've had their turn.
+          for (const attempt of running) attempt.stalled = true;
+          askNext();
+        }
         continue;
       }
 
@@ -331,7 +345,7 @@ async function* answer({ think, calculates, toBody }, key, stopped) {
       if (!running.has(from)) continue;
       if (news.alive) {
         heard = Date.now();
-        from.silent = false;
+        from.silent = from.stalled = false;
       } else if (news.text) {
         if (!winner) {
           winner = from;
@@ -345,6 +359,7 @@ async function* answer({ think, calculates, toBody }, key, stopped) {
         state = undefined;
         yield { type: "text", text: news.text };
       } else if (news.state) {
+        from.state = news.state;
         if (news.state !== state) {
           state = news.state;
           yield { type: "status", state };
@@ -374,6 +389,7 @@ async function* answer({ think, calculates, toBody }, key, stopped) {
           return;
         }
         problems.add(news.failed);
+        failed.add(from.model);
         if (news.rest) resting.set(from.model, Date.now() + news.rest * 1000);
         askNext();
       }
