@@ -4,3 +4,5 @@ Generated/
 build/
 screenshots/
 *.xcresult
+*.log
+*.p8

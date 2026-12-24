@@ -1,11 +1,18 @@
 import Foundation
 
+/// Part of the list, under one heading.
+struct ChatSection: Identifiable, Sendable {
+    var group: ChatGroup
+    var chats: [Chat]
+    var id: ChatGroup { group }
+}
+
 /// The headings in the list of chats.
 enum ChatGroup: CaseIterable, Sendable {
     case pinned, today, yesterday, week, older
 
     /// Newest first, split into the headings.
-    static func split(_ chats: [Chat], now: Date = .now, calendar: Calendar = .current) -> [(group: ChatGroup, chats: [Chat])] {
+    static func split(_ chats: [Chat], now: Date = .now, calendar: Calendar = .current) -> [ChatSection] {
         let today = calendar.startOfDay(for: now)
         func daysAgo(_ days: Int) -> Date { calendar.date(byAdding: .day, value: -days, to: today) ?? today }
         let (yesterday, week) = (daysAgo(1), daysAgo(7))
@@ -15,7 +22,7 @@ enum ChatGroup: CaseIterable, Sendable {
             if chat.updatedAt >= yesterday { return .yesterday }
             return chat.updatedAt >= week ? .week : .older
         }
-        return allCases.compactMap { group in grouped[group].map { (group, $0) } }
+        return allCases.compactMap { group in grouped[group].map { ChatSection(group: group, chats: $0) } }
     }
 }
 

@@ -4,13 +4,14 @@ on:
   push:
     branches: [main]
     paths: ["ios/**", ".github/workflows/ios.yml"]
+  # The "Run workflow" button sends the app to TestFlight. See ios/README.md.
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.event_name }}
   cancel-in-progress: true
 
 defaults:
@@ -20,6 +21,7 @@ defaults:
 jobs:
   test:
     name: Test on ${{ matrix.ios }}
+    if: github.event_name == 'push'
     # Standard runners, which are free for public repositories.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -49,6 +51,9 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DESTINATION" \
             -derivedDataPath build -resultBundlePath result.xcresult | tee test.log | xcbeautify --renderer github-actions
+      - name: Check the App Store build
+        if: ${{ !cancelled() && matrix.runner == 'xcode-27' }}
+        run: ./archive.sh 1
       - name: Collect the screenshots
         if: ${{ !cancelled() }}
         run: |
@@ -63,3 +68,57 @@ jobs:
             ios/screenshots
             ios/*.log
           retention-days: 14
+
+  testflight:
+    name: Send to TestFlight
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+      ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Look for the secrets
+        id: secrets
+        env:
+          KEY: ${{ secrets.APP_STORE_KEY }}
+        run: |
+          missing=""
+          [ -n "$TEAM_ID" ] || missing="$missing APPLE_TEAM_ID"
+          [ -n "$KEY_ID" ] || missing="$missing APP_STORE_KEY_ID"
+          [ -n "$ISSUER_ID" ] || missing="$missing APP_STORE_ISSUER_ID"
+          [ -n "$KEY" ] || missing="$missing APP_STORE_KEY"
+          if [ -n "$missing" ]; then
+            echo "::notice title=Nothing was sent to TestFlight::These secrets are missing:$missing. ios/README.md explains how to add them."
+          else
+            printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.secrets.outputs.ready
+        # The run number goes up every time, and TestFlight needs a new number for each build.
+        run: |
+          brew install --quiet xcodegen
+          xcodegen generate
+          ./archive.sh "${{ github.run_number }}.${{ github.run_attempt }}" "$TEAM_ID"
+      - name: Sign and upload
+        if: steps.secrets.outputs.ready
+        # Apple keeps the certificate and makes the profiles, which is why the key needs the Admin role.
+        run: |
+          plutil -create xml1 build/options.plist
+          plutil -insert method -string app-store-connect build/options.plist
+          plutil -insert destination -string upload build/options.plist
+          plutil -insert signingStyle -string automatic build/options.plist
+          plutil -insert manageAppVersionAndBuildNumber -bool NO build/options.plist
+          plutil -insert teamID -string "$TEAM_ID" build/options.plist
+          xcodebuild -exportArchive -archivePath build/AlmailAI.xcarchive -exportPath build/export \
+            -exportOptionsPlist build/options.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/key.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+          echo "### Sent to TestFlight" >> "$GITHUB_STEP_SUMMARY"
+          echo "Build ${{ github.run_number }}.${{ github.run_attempt }} will show up in App Store Connect after Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8"

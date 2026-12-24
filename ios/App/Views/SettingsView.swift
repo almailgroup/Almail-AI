@@ -4,7 +4,6 @@ struct SettingsView: View {
     @Environment(ChatStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @State private var isAskingToDelete = false
 
     var body: some View {

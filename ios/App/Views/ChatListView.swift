@@ -14,13 +14,13 @@ struct ChatListView: View {
     var body: some View {
         List(selection: selection) {
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                ForEach(ChatGroup.split(store.saved), id: \.group) { group, chats in
-                    Section(group.name) {
-                        ForEach(chats) { row($0) }
+                ForEach(ChatGroup.split(store.saved)) { section in
+                    Section(section.group.name) {
+                        ForEach(section.chats) { row($0) }
                     }
                 }
             } else {
-                ForEach(results, id: \.chat.id) { chat, match in row(chat, match: match) }
+                ForEach(results) { row($0.chat, match: $0.match) }
             }
         }
         .listStyle(.sidebar)
@@ -57,14 +57,20 @@ struct ChatListView: View {
     private var selection: Binding<String?> {
         Binding { store.currentID } set: { id in
             guard let id else { return }
-            store.open(id, at: results.first { $0.chat.id == id }?.match.messageID)
+            store.open(id, at: results.first { $0.id == id }?.match.messageID)
             onOpen()
         }
     }
 
-    private var results: [(chat: Chat, match: ChatMatch)] {
+    private struct Result: Identifiable {
+        var chat: Chat
+        var match: ChatMatch
+        var id: String { chat.id }
+    }
+
+    private var results: [Result] {
         guard !query.isEmpty else { return [] }
-        return store.saved.sorted { $0.updatedAt > $1.updatedAt }.compactMap { chat in chat.match(query).map { (chat, $0) } }
+        return store.saved.sorted { $0.updatedAt > $1.updatedAt }.compactMap { chat in chat.match(query).map { Result(chat: chat, match: $0) } }
     }
 
     private func row(_ chat: Chat, match: ChatMatch? = nil) -> some View {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct MessageView: View, @MainActor Equatable {
+struct MessageView: View, Equatable {
     var message: Message
     var versions: [String]
     var live: LiveReply?
@@ -10,7 +10,7 @@ struct MessageView: View, @MainActor Equatable {
     @Environment(Speaker.self) private var speaker
 
     /// Only a message that changed is drawn again while a reply streams.
-    static func == (a: Self, b: Self) -> Bool {
+    nonisolated static func == (a: Self, b: Self) -> Bool {
         a.message == b.message && a.versions == b.versions && a.live == b.live && a.isLast == b.isLast
     }
 

@@ -27,7 +27,7 @@ struct LiveReply: Equatable {
 /// Every chat, and everything that can be done with one.
 @MainActor @Observable
 final class ChatStore {
-    static let newChat = "new"
+    nonisolated static let newChat = "new"
 
     let settings: AppSettings
     private(set) var chats: [Chat]
@@ -291,8 +291,8 @@ final class ChatStore {
 
     // MARK: Attachments
 
-    static let maxFiles = 10
-    static let maxBytes = 8_000_000
+    nonisolated static let maxFiles = 10
+    nonisolated static let maxBytes = 8_000_000
 
     func attach(_ file: LoadedFile) {
         let size = draft.files.reduce(0) { $0 + $1.size }

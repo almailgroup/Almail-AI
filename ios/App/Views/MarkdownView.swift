@@ -28,7 +28,7 @@ private struct BlockView: View {
         switch block {
         case .heading(let level, let text):
             Text(InlineText.styled(text))
-                .font([.title2, .title3, .headline][min(level, 3) - 1].weight(.semibold))
+                .font([Font.title2, .title3, .headline][min(level, 3) - 1].weight(.semibold))
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
@@ -135,6 +135,14 @@ private struct TableView: View {
         .background(.fill.quaternary, in: .rect(cornerRadius: 16))
     }
 
+    private func alignment(of column: Int) -> HorizontalAlignment {
+        switch table.alignments[column] {
+        case .leading: .leading
+        case .center: .center
+        case .trailing: .trailing
+        }
+    }
+
     private func row(_ cells: [String], isHeader: Bool) -> some View {
         GridRow {
             ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
@@ -144,7 +152,7 @@ private struct TableView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .gridColumnAlignment([.leading: .leading, .center: .center, .trailing: .trailing][table.alignments[index]] ?? .leading)
+                    .gridColumnAlignment(alignment(of: index))
             }
         }
     }
@@ -168,7 +176,7 @@ enum InlineText {
         var result = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
         for run in result.runs {
             if run.inlinePresentationIntent?.contains(.code) == true { result[run.range].backgroundColor = Color.primary.opacity(0.09) }
-            if run.link != nil { result[run.range].foregroundColor = .highlight }
+            if run.link != nil { result[run.range].foregroundColor = Color.highlight }
         }
         for (index, tex) in math.enumerated().reversed() {
             if let range = result.range(of: String(placeholder(index))) { result.replaceSubrange(range, with: self.math(tex, size: .body)) }
