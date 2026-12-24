@@ -14,7 +14,7 @@ struct StandInAssistant: Assistant {
                     continuation.yield(.start(left: question.contains("few") ? 3 : 50))
                     if request.think {
                         continuation.yield(.status(.thinking))
-                        try await Task.sleep(for: .seconds(1.5))
+                        try await Task.sleep(for: .seconds(6))
                     }
                     let isSlow = question.contains("slowly")
                     for word in Self.answer(to: question).split(separator: " ", omittingEmptySubsequences: false) {

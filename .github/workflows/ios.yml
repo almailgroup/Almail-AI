@@ -24,7 +24,7 @@ jobs:
     if: github.event_name == 'push'
     # Standard runners, which are free for public repositories.
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
