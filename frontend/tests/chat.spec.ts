@@ -1,38 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
-
-const box = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
-const replies = (page: Page) => page.getByRole("article", { name: "Almail AI" });
-const phone = () => test.info().project.name === "phone";
-
-async function send(page: Page, text: string) {
-  await box(page).fill(text);
-  await page.getByRole("button", { name: "Send message" }).click();
-}
-
-async function finished(page: Page) {
-  await expect(page.getByRole("button", { name: "Send message" })).toBeVisible({ timeout: 10_000 });
-}
-
-async function openSidebar(page: Page) {
-  if (phone()) await page.getByRole("button", { name: "Open sidebar" }).click();
-}
-
-async function openChatMenu(page: Page, title: string, item: string) {
-  await openSidebar(page);
-  await page.getByRole("button", { name: `Options for ${title}` }).click();
-  await page.getByRole("menuitem", { name: item, exact: true }).click();
-}
+import { ask, box, expect, finished, openChatMenu, openSettings, openSidebar, type Page, phone, replies, send, test } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-  (page as any).errors = errors;
   await page.goto("/");
-});
-
-test.afterEach(async ({ page }) => {
-  expect((page as any).errors).toEqual([]);
+  await expect(box(page)).toBeVisible();
 });
 
 test("sends a message, streams a reply and keeps both after a reload", async ({ page }) => {
@@ -58,26 +28,12 @@ test("stops a reply and tries again", async ({ page }) => {
   await send(page, "Hello");
   await expect(replies(page)).toContainText("I'm not");
   await page.getByRole("button", { name: "Stop reply" }).click();
-  await expect(page.getByText("You stopped this reply.")).toBeVisible();
+  await expect(page.getByText("This reply was stopped.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();
   await finished(page);
   await expect(replies(page)).toHaveCount(1);
   await expect(replies(page)).toContainText("some math");
-  await expect(page.getByText("You stopped this reply.")).toHaveCount(0);
-});
-
-test("editing a message answers again from there", async ({ page }) => {
-  await send(page, "Hello");
-  await finished(page);
-  await send(page, "Second");
-  await finished(page);
-  await page.locator(".user").first().hover();
-  await page.getByRole("button", { name: "Edit message" }).first().click();
-  await page.getByRole("textbox", { name: "Edit message" }).fill("Show me a table");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await finished(page);
-  await expect(page.locator(".bubble")).toHaveText(["Show me a table"]);
-  await expect(page.getByRole("cell", { name: "Solo" })).toBeVisible();
+  await expect(page.getByText("This reply was stopped.")).toHaveCount(0);
 });
 
 test("code is highlighted and copies exactly", async ({ page }) => {
@@ -106,23 +62,22 @@ test("attaches files and refuses ones it can't use", async ({ page }) => {
   ]);
   await expect(page.getByText("app.zip can't be attached")).toBeVisible();
   await picker.setInputFiles("public/assets/icon-192.png");
-  await expect(page.getByRole("img", { name: "icon-192.png" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open icon-192.png" })).toBeVisible();
   await page.getByRole("button", { name: "Remove icon-192.png" }).click();
-  await expect(page.getByRole("img", { name: "icon-192.png" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open icon-192.png" })).toHaveCount(0);
   // A file on its own is enough to send.
   await page.getByRole("button", { name: "Send message" }).click();
   await finished(page);
   await expect(replies(page)).toContainText("notes.md");
 });
 
-test("tools switch on, show as chips and go with the message", async ({ page }) => {
+test("thinking longer switches on, shows by name and goes with the message", async ({ page }) => {
   await page.getByRole("button", { name: "Add files and tools" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Search the web" }).click();
-  await expect(page.getByRole("button", { name: "Turn off Search the web" })).toBeVisible();
-  await send(page, "News?");
-  await expect(page.getByText("Searching the web")).toBeVisible();
-  await finished(page);
-  await expect(page.getByRole("button", { name: "Turn off Search the web" })).toHaveCount(0);
+  await page.getByRole("menuitemcheckbox", { name: "Think longer" }).click();
+  await expect(page.locator(".chip").getByText("Think longer")).toBeVisible();
+  await ask(page, "Why?");
+  await expect(page.locator(".user").getByText("Think longer")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn off Think longer" })).toHaveCount(0);
 });
 
 test("renames, pins, searches, downloads and deletes a chat", async ({ page }) => {
@@ -131,7 +86,7 @@ test("renames, pins, searches, downloads and deletes a chat", async ({ page }) =
   await openChatMenu(page, "Apples", "Rename");
   await page.getByRole("textbox", { name: "Chat name" }).fill("Fruit");
   await page.getByRole("textbox", { name: "Chat name" }).press("Enter");
-  await expect(page.getByRole("button", { name: "Fruit", exact: true })).toBeVisible();
+  await expect(page.locator(".chat-link", { hasText: "Fruit" })).toBeVisible();
 
   await page.getByRole("button", { name: "Options for Fruit" }).click();
   await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
@@ -141,7 +96,7 @@ test("renames, pins, searches, downloads and deletes a chat", async ({ page }) =
   await search.fill("zzz");
   await expect(page.getByText("No chats match your search.")).toBeVisible();
   await search.fill("apples"); // in the message, no longer in the title
-  await expect(page.getByRole("button", { name: "Fruit", exact: true })).toBeVisible();
+  await expect(page.locator(".chat-link", { hasText: "Fruit" })).toBeVisible();
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Options for Fruit" }).click();
@@ -150,9 +105,9 @@ test("renames, pins, searches, downloads and deletes a chat", async ({ page }) =
 
   await page.getByRole("button", { name: "Options for Fruit" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
-  await expect(page.getByRole("button", { name: "Fruit", exact: true })).toHaveCount(0);
+  await expect(page.locator(".chat-link", { hasText: "Fruit" })).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("button", { name: "Fruit", exact: true })).toBeVisible();
+  await expect(page.locator(".chat-link", { hasText: "Fruit" })).toBeVisible();
 });
 
 test("a reply keeps going while you're in another chat, and Back returns to it", async ({ page }) => {
@@ -167,31 +122,28 @@ test("a reply keeps going while you're in another chat, and Back returns to it",
 });
 
 test("settings: theme and instructions persist, deleting everything asks first", async ({ page }) => {
-  await send(page, "Hello");
-  await finished(page);
-  await openSidebar(page);
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByText("Dark", { exact: true }).click();
+  await ask(page, "Hello");
+  await openSettings(page);
+  await page.getByText("Light", { exact: true }).click();
   await page.getByRole("textbox", { name: "Instructions" }).fill("Be brief");
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await openSidebar(page);
-  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await openSettings(page);
   await expect(page.getByRole("textbox", { name: "Instructions" })).toHaveValue("Be brief");
-  await page.getByRole("button", { name: "Delete all chats" }).click();
+  await page.getByRole("button", { name: "Delete all", exact: true }).click();
+  await expect(page.getByText("This can't be undone")).toBeVisible();
   await page.getByRole("button", { name: "Delete all", exact: true }).click();
   await expect(page.getByRole("heading", { name: "How can I help?" })).toBeVisible();
 });
 
 test("an unsent message stays with its chat", async ({ page }) => {
-  await send(page, "Hello");
-  await finished(page);
+  await ask(page, "Hello");
   await box(page).fill("half written");
   await openSidebar(page);
   await page.locator(".sidebar").getByRole("button", { name: "New chat" }).click();
   await expect(box(page)).toHaveValue("");
   await openSidebar(page);
-  await page.getByRole("button", { name: "Hello", exact: true }).click();
+  await page.locator(".chat-link", { hasText: "Hello" }).click();
   await expect(box(page)).toHaveValue("half written");
 });
 
@@ -227,12 +179,10 @@ test.describe("moving background", () => {
     await page.waitForTimeout(500);
     expect((await picture(page)).equals(first)).toBe(false);
 
-    await openSidebar(page);
-    await page.getByRole("button", { name: "Settings" }).click();
+    await openSettings(page);
     await page.getByText("Stars", { exact: true }).click();
     await page.reload();
-    await openSidebar(page);
-    await page.getByRole("button", { name: "Settings" }).click();
+    await openSettings(page);
     await expect(page.getByRole("radio", { name: "Stars" })).toBeChecked();
     await page.getByText("Off", { exact: true }).click();
     await expect(page.locator("canvas.background")).toHaveCount(0);

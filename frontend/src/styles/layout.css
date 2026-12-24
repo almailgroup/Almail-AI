@@ -22,7 +22,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 0.875rem 0.625rem;
+  padding-block: 0 0.875rem;
+  padding-inline: 0.625rem 0;
 }
 .wordmark { height: 1.125rem; }
 
@@ -51,6 +52,7 @@
 .chat-list-empty { padding: 0.875rem 0.625rem; color: var(--ink-2); font-size: 0.875rem; }
 
 .chat-row { display: flex; align-items: center; height: 2.25rem; padding-inline-end: 0.1875rem; border-radius: 0.625rem; }
+.chat-row[data-found] { height: 3.25rem; }
 .chat-row:hover, .chat-row:focus-within { background: var(--hover); }
 .chat-row[data-active] { background: var(--hover); }
 .chat-link {
@@ -59,12 +61,14 @@
   height: 100%;
   padding: 0 0.625rem;
   border-radius: inherit;
-  overflow: hidden;
   font-size: 0.9375rem;
   text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
+.chat-link > * { display: block; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.chat-link small { color: var(--ink-2); font-size: 0.8125rem; }
+/* A title in the other language still lines up with the rest of the list. */
+[dir="ltr"] .chat-link > * { text-align: left; }
+[dir="rtl"] .chat-link > * { text-align: right; }
 .chat-row .icon-button { opacity: 0; }
 .chat-row:hover .icon-button, .chat-row[data-active] .icon-button,
 .chat-row .icon-button:focus-visible, .chat-row .icon-button[aria-expanded="true"] { opacity: 1; }
@@ -78,6 +82,8 @@
 
 .topbar { display: flex; align-items: center; gap: 0.25rem; flex: none; height: 3.5rem; padding: 0 0.75rem; }
 .topbar-title { flex: 1; min-width: 0; padding: 0 0.5rem; overflow: hidden; color: var(--ink-2); font-size: 0.9375rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.temporary { display: flex; align-items: center; gap: 0.375rem; flex: none; padding: 0 0.5rem; color: var(--ink-2); font-size: 0.875rem; }
+.temporary .lucide { width: 1rem; height: 1rem; }
 .scrim { display: none; }
 
 .dialog {
@@ -104,6 +110,16 @@
 .setting textarea { display: block; width: 100%; margin-top: 0.625rem; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--bg); }
 .setting textarea:focus { border-color: var(--accent); outline: 1px solid var(--accent); }
 
+.setting-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.625rem; }
+
+.viewer { width: max-content; max-width: min(60rem, calc(100vw - 2rem)); }
+.viewer-body { display: flex; flex-direction: column; min-width: min(20rem, calc(100vw - 2.5rem)); max-height: calc(100dvh - 2.5rem); }
+.viewer header { flex: none; gap: 0.25rem; margin: 0; padding: 0.625rem 0.625rem 0.625rem 1rem; }
+[dir="rtl"] .viewer header { padding: 0.625rem 1rem 0.625rem 0.625rem; }
+.viewer h2 { flex: 1; min-width: 0; overflow: hidden; font-size: 0.9375rem; text-overflow: ellipsis; white-space: nowrap; }
+.viewer img { min-height: 0; max-width: 100%; margin: 0 auto; object-fit: contain; }
+.viewer pre { min-height: 0; padding: 0.25rem 1rem 1rem; overflow: auto; font: 0.875rem/1.6 var(--font); overflow-wrap: anywhere; white-space: pre-wrap; }
+
 .segments { display: flex; padding: 0.1875rem; border-radius: 0.75rem; background: var(--fill); }
 .segments input { position: absolute; opacity: 0; }
 .segments span { display: block; padding: 0.3125rem 0.875rem; border-radius: 0.5625rem; color: var(--ink-2); font-size: 0.875rem; font-weight: 500; cursor: pointer; }
@@ -123,16 +139,18 @@
   .sidebar, .app[data-sidebar="closed"] .sidebar {
     position: fixed;
     z-index: 20;
-    inset: 0 auto 0 0;
+    inset-block: 0;
+    inset-inline: 0 auto;
     width: min(19rem, 85vw);
     padding-top: env(safe-area-inset-top);
     transition: transform 0.22s ease, visibility 0.22s;
   }
   .app[data-sidebar="closed"] .sidebar { transform: translateX(-100%); visibility: hidden; }
+  [dir="rtl"] .app[data-sidebar="closed"] .sidebar { transform: translateX(100%); }
   .sidebar-inner { width: 100%; }
   .nav-row, .chat-row { height: 2.75rem; }
+  .chat-row[data-found] { height: 3.5rem; }
   .segments span { padding-inline: 0.45rem; }
-  .setting.row > div:not(.segments):first-child { flex: 1; min-width: 0; }
   .app[data-sidebar="open"] .scrim { display: block; position: fixed; z-index: 10; inset: 0; background: rgb(0 0 0 / 0.35); }
   .topbar { height: calc(3.5rem + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
 }

@@ -2,22 +2,28 @@
 
 A simple AI chatbot. Live at **https://almailgroup.github.io/Almail-AI/**.
 
-> **Status:** the front end is finished. The backend hasn't been built yet, so
-> replies on the site are samples, and the page says so.
+> **Status:** the site and the backend code are finished. Until
+> `backend/worker.js` is installed on Cloudflare, replies on the site are
+> samples, and the page says so. See [Installing the backend](#installing-the-backend).
 
 ## What's in here
 
 ```
 frontend/          The app. All editing happens here.
   src/
-    api/           Where the backend plugs in
+    api/           Talks to the backend
     components/    What you see on screen
-    store/         Chats, settings and toasts
-    lib/           Small helpers: files, speech, math, search
+    store/         Chats, unsent messages, settings and toasts
+    lib/           Small helpers: files, speech, math, versions, backup
+    i18n/          Every word on screen, in English and Arabic
     styles/        Colours, layout, chat and reply styling
   public/          Icons and the install manifest
   scripts/         Copies the build to the repository root
   tests/           Browser tests, run on desktop and phone sizes
+
+backend/
+  worker.js        The Cloudflare Worker that asks Gemini for answers
+  worker.test.mjs  Its tests
 
 index.html         Built site, served by GitHub Pages. Don't edit by hand.
 assets/            Built site, served by GitHub Pages. Don't edit by hand.
@@ -37,17 +43,23 @@ npm test           # run the browser tests
 npm run deploy     # build and copy the site to the repository root
 ```
 
+For the backend, run `node --test` inside `backend/`.
+
 After `npm run deploy`, commit and push to `main` to publish.
 
 ## Features
 
 - Replies appear as they're written, with stop, try again, copy and read aloud
-- Edit a message and get a new answer from that point
-- Images, PDFs and text files by button, drag and drop, or paste
-- Voice typing, in browsers that support it
-- Tools for a message: search the web, think longer, create an image
+- Editing a message or trying again keeps the old version: `‹ 2/3 ›`
+- Images, PDFs, Word, Excel, PowerPoint and text files, by button, paste, or
+  dropping them anywhere on the page
+- Copied replies paste into Word, Outlook and Excel with real tables
+- Voice typing in English, Arabic or the browser's language, where supported
+- Think longer, for harder questions
 - Chats you can search, pin, rename, download and delete, with undo
-- Formatted replies: tables, lists, highlighted code and math
+- Temporary chats that are never saved
+- Back up and restore every chat
+- English and Arabic, with the layout mirrored for Arabic
 - Slow animated backgrounds: Aurora (the default), Waves, Stars or none
 - Dark and light themes, and instructions that apply to every chat
 - Works on phones and can be installed to the home screen
@@ -55,20 +67,50 @@ After `npm run deploy`, commit and push to `main` to publish.
 Shortcuts: `Ctrl/⌘ K` searches chats, `Ctrl/⌘ Shift O` starts a new chat, `Esc`
 stops a reply.
 
-Chats are saved in the visitor's own browser. There are no accounts yet.
+Chats are saved in the visitor's own browser and kept in step between tabs.
+There are no accounts yet.
 
-## Connecting a backend
+## Installing the backend
 
-Everything goes through one function, `streamReply`, in
-[`frontend/src/api/chat.ts`](frontend/src/api/chat.ts). It receives the
-conversation, the user's instructions, the tools they switched on and a signal
-for Stop, and it returns pieces of Markdown. Replace the preview function with
-one that calls the real service, set `isPreview` to `false`, and the rest of
-the app works as it is.
+1. In the Cloudflare dashboard, open **Workers & Pages**, then the `almail-ai`
+   Worker, then **Edit code**.
+2. Replace everything there with the contents of
+   [`backend/worker.js`](backend/worker.js), and press **Deploy**.
+3. Under **Settings › Variables and Secrets**, check there's a secret named
+   `GEMINI_API_KEY`. Get a key from [Google AI Studio](https://aistudio.google.com/apikey).
+   Never put it in this repository, which is public.
+4. For exact limits, create a D1 database under **Storage & Databases** and add
+   it to the Worker under **Bindings**, with the variable name `DB`. The Worker
+   sets up its own table. Without it the limits are only approximate.
 
-Two rules for whoever builds it:
+The site checks for the Worker each time it opens, so real answers start as soon
+as it's installed. If you use another Worker address, set it in
+[`frontend/src/api/chat.ts`](frontend/src/api/chat.ts) and publish again.
 
-- The AI provider's key stays on the server. This repository and everything in
-  the built site are public.
-- The server has to check who is calling and limit how much they can use. A
-  password shipped in the front end protects nothing, since anyone can read it.
+The models, the limits and the allowed sites are in `SETTINGS` at the top of
+`worker.js`. The limits start at 8 messages a minute and 60 a day for each
+visitor, and 500 a day for the whole site.
+
+Worth knowing:
+
+- The Worker only answers this site, but someone determined can imitate it. The
+  limits are what protect the key. Sign-in would be stronger.
+- On Gemini's free tier, Google may use messages to improve its products and
+  people may review them. Settings tells visitors this.
+- Google's terms need the paid tier for visitors in the EEA, UK or Switzerland,
+  and say the API is for adults and for professional or business use.
+
+## How the two halves talk
+
+The site sends `POST` with `{ messages, instructions, think }`. Each message has
+a `role`, `text` and `files`. The Worker answers with one JSON object per line:
+
+| Line | Meaning |
+| :-- | :-- |
+| `{"type":"text","text":"…"}` | The next piece of the reply, in Markdown |
+| `{"type":"done"}` | The reply is complete |
+| `{"type":"error","code":"…"}` | It couldn't finish |
+
+If it refuses straight away, it answers with an error status and
+`{"error":"…"}`. The codes, and the words shown for each, are under `problems`
+in `frontend/src/i18n/en.ts`.

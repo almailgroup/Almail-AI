@@ -1,55 +1,81 @@
 import { ArrowDown } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
-import { isPreview } from "../api/chat";
-import { sendMessage, stopReply, useChats } from "../store/chats";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useConnection } from "../api/chat";
+import { useText } from "../i18n";
+import { highlight } from "../lib/highlight";
+import { currentPath, versionsOf } from "../lib/tree";
+import { isBusy, sendMessage, stopReply, useChats } from "../store/chats";
+import { NEW_CHAT } from "../store/drafts";
 import { Composer, type ComposerHandle } from "./Composer";
-import { MessageRow } from "./MessageRow";
-
-const STARTERS = [
-  { label: "Write an email", text: "Write a short email to " },
-  { label: "Explain a topic", text: "Explain in simple terms: " },
-  { label: "Summarize a text", text: "Summarize the key points of this:\n\n" },
-  { label: "Review code", text: "Review this code and point out any problems:\n\n" },
-];
+import { loadMarkdown, MessageRow } from "./MessageRow";
 
 export function ChatView({ chatId }: { chatId: string | null }) {
+  const t = useText();
+  const live = useConnection((state) => state.live);
   const chat = useChats((state) => (chatId ? state.chats[chatId] : undefined));
+  const temporary = useChats((state) => state.temporary) || Boolean(chat?.temporary);
+  const found = useChats((state) => state.found);
   const composer = useRef<ComposerHandle>(null);
-  const { scrollRef, contentRef, atBottom, toBottom } = useStickToBottom();
+  const { scrollRef, contentRef, atBottom, toBottom, letGo } = useStickToBottom();
 
-  const messages = chat?.messages ?? [];
-  const busy = messages.at(-1)?.status === "streaming";
+  const messages = chat ? currentPath(chat) : [];
+  const busy = isBusy(chat);
+
+  // Esc stops the reply wherever the cursor is, unless something else is open to close.
+  useEffect(() => {
+    if (!busy || !chatId) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      if (!document.querySelector("dialog[open], :popover-open, main[inert]")) stopReply(chatId);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, chatId]);
+
+  // Go to a search result, once its formatting has settled.
+  useLayoutEffect(() => {
+    if (!found) return;
+    letGo();
+    let clear = () => {};
+    let left = false;
+    void loadMarkdown().then(() =>
+      requestAnimationFrame(() => {
+        const row = document.getElementById(found.messageId);
+        if (!left && row) clear = highlight(row, found.query);
+      }),
+    );
+    return () => {
+      left = true;
+      clear();
+    };
+  }, [found]);
 
   const composerBox = (
-    <div className="composer-wrap">
-      <Composer
-        ref={composer}
-        draftKey={chatId ?? "new"}
-        busy={busy}
-        onSend={(draft) => {
-          sendMessage(draft);
-          toBottom();
-        }}
-        onStop={() => chatId && stopReply(chatId)}
-      />
-    </div>
+    <Composer
+      ref={composer}
+      draftKey={chatId ?? NEW_CHAT}
+      keepDraft={!temporary}
+      busy={busy}
+      onSend={(draft) => {
+        sendMessage(draft);
+        toBottom();
+      }}
+      onStop={() => chatId && stopReply(chatId)}
+    />
   );
-  const note = (
-    <p className="note">
-      {isPreview ? "Preview: replies are samples until an AI model is connected." : "Almail AI can make mistakes. Check important details."}
-    </p>
-  );
+  const note = <p className="note">{live ? t.noteLive : t.notePreview}</p>;
 
   if (!chat) {
     return (
       <div className="welcome">
         <div className="welcome-center">
-          <h2>How can I help?</h2>
+          <h2>{temporary ? t.temporary : t.greeting}</h2>
+          {temporary ? <p className="welcome-hint">{t.temporaryHint}</p> : null}
           {composerBox}
           <ul className="starters">
-            {STARTERS.map(({ label, text }) => (
+            {t.starters.map(({ label, text }) => (
               <li key={label}>
-                <button onClick={() => composer.current?.fill(text)}>{label}</button>
+                <button onClick={() => composer.current?.begin(text)}>{label}</button>
               </li>
             ))}
           </ul>
@@ -63,14 +89,25 @@ export function ChatView({ chatId }: { chatId: string | null }) {
     <div className="conversation">
       <div className="scroller" ref={scrollRef} tabIndex={-1}>
         <div className="messages" ref={contentRef}>
-          {messages.map((message, index) => (
-            <MessageRow key={message.id} chatId={chat.id} message={message} last={index === messages.length - 1} busy={busy} />
-          ))}
+          {messages.map((message, index) => {
+            const versions = versionsOf(chat, message);
+            return (
+              <MessageRow
+                key={message.id}
+                chatId={chat.id}
+                message={message}
+                last={index === messages.length - 1}
+                busy={busy}
+                version={versions.indexOf(message) + 1}
+                versions={versions.length}
+              />
+            );
+          })}
         </div>
       </div>
       <div className="dock">
         {!atBottom ? (
-          <button className="icon-button to-bottom" onClick={toBottom} aria-label="Scroll to latest message">
+          <button className="icon-button to-bottom" onClick={toBottom} aria-label={t.toBottom}>
             <ArrowDown />
           </button>
         ) : null}
@@ -78,7 +115,7 @@ export function ChatView({ chatId }: { chatId: string | null }) {
         {note}
       </div>
       <p className="visually-hidden" role="status">
-        {busy ? "Almail AI is replying" : ""}
+        {busy ? t.replying : ""}
       </p>
     </div>
   );
@@ -94,6 +131,10 @@ function useStickToBottom() {
   const toBottom = () => {
     stuck.current = true;
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+  };
+
+  const letGo = () => {
+    stuck.current = false;
   };
 
   useLayoutEffect(() => {
@@ -121,5 +162,5 @@ function useStickToBottom() {
     };
   }, []);
 
-  return { scrollRef, contentRef, atBottom, toBottom };
+  return { scrollRef, contentRef, atBottom, toBottom, letGo };
 }

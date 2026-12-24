@@ -35,7 +35,8 @@ export function Menu({ label, trigger, items, className = "icon-button" }: MenuP
     const style = menuRef.current!.style;
     const fitsBelow = button.bottom + items.length * ITEM_HEIGHT + 24 < window.innerHeight;
     style.width = `${MENU_WIDTH}px`;
-    style.left = `${Math.max(8, Math.min(button.left, window.innerWidth - MENU_WIDTH - 8))}px`;
+    const left = document.dir === "rtl" ? button.right - MENU_WIDTH : button.left;
+    style.left = `${Math.max(8, Math.min(left, window.innerWidth - MENU_WIDTH - 8))}px`;
     style.top = fitsBelow ? `${button.bottom + 6}px` : "auto";
     style.bottom = fitsBelow ? "auto" : `${window.innerHeight - button.top + 6}px`;
   };

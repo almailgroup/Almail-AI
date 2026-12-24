@@ -1,32 +1,23 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { deleteAllChats, useChats } from "../store/chats";
-import { type Backdrop, type Theme, useSettings } from "../store/settings";
+import { useConnection } from "../api/chat";
+import { useText } from "../i18n";
+import { fromBackup, toBackup } from "../lib/backup";
+import { download } from "../lib/files";
+import { canDictate } from "../lib/speech";
+import { deleteAllChats, restoreChats, useChats } from "../store/chats";
+import { useSettings } from "../store/settings";
 import { showToast } from "../store/toast";
 
-const THEMES: { id: Theme; label: string }[] = [
-  { id: "system", label: "Auto" },
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-];
-
-const BACKGROUNDS: { id: Backdrop; label: string }[] = [
-  { id: "aurora", label: "Aurora" },
-  { id: "waves", label: "Waves" },
-  { id: "stars", label: "Stars" },
-  { id: "off", label: "Off" },
-];
-
 export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useText();
   const ref = useRef<HTMLDialogElement>(null);
-  const { theme, background, instructions, set } = useSettings();
-  const hasChats = useChats((state) => Object.keys(state.chats).length > 0);
-  const [confirming, setConfirming] = useState(false);
+  const { language, theme, background, instructions, set } = useSettings();
+  const live = useConnection((state) => state.live);
 
   useEffect(() => {
     if (open) ref.current?.showModal();
     else ref.current?.close();
-    setConfirming(false);
   }, [open]);
 
   return (
@@ -39,74 +30,135 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
     >
       <div className="dialog-body">
         <header>
-          <h2 id="settings-title">Settings</h2>
-          <button className="icon-button" onClick={onClose} aria-label="Close settings">
+          <h2 id="settings-title">{t.settings}</h2>
+          <button className="icon-button" onClick={onClose} aria-label={t.close}>
             <X />
           </button>
         </header>
 
-        <Choice label="Theme" options={THEMES} value={theme} onChange={(theme) => set({ theme })} />
-        <Choice label="Background" options={BACKGROUNDS} value={background} onChange={(background) => set({ background })} />
+        <Choice
+          name="language"
+          label={t.language}
+          options={{ auto: t.languageAuto, en: "English", ar: "العربية" }}
+          value={language}
+          onChange={(language) => set({ language })}
+        />
+        <Choice name="theme" label={t.theme} options={t.themes} value={theme} onChange={(theme) => set({ theme })} />
+        <Choice name="background" label={t.background} options={t.backgrounds} value={background} onChange={(background) => set({ background })} />
 
         <div className="setting">
-          <label htmlFor="instructions">Instructions</label>
-          <p id="instructions-help">Tell Almail AI about you, or how you'd like it to reply. Used in every chat.</p>
+          <label htmlFor="instructions">{t.instructions}</label>
+          <p id="instructions-help">{t.instructionsHelp}</p>
           <textarea
             id="instructions"
             aria-describedby="instructions-help"
-            rows={4}
+            rows={3}
             maxLength={2000}
-            dir="auto"
+            dir={instructions ? "auto" : undefined}
             value={instructions}
-            placeholder="For example: I run a small shop. Keep answers short."
+            placeholder={t.instructionsExample}
             onChange={(event) => set({ instructions: event.target.value })}
           />
         </div>
 
-        <div className="setting row">
-          <div>
-            <strong>Chats</strong>
-            <p>{confirming ? "This can't be undone." : "Saved only in this browser."}</p>
-          </div>
-          {confirming ? (
-            <div className="edit-buttons">
-              <button className="button" onClick={() => setConfirming(false)}>Cancel</button>
-              <button
-                className="button danger"
-                onClick={() => {
-                  deleteAllChats();
-                  onClose();
-                  showToast("All chats deleted");
-                }}
-              >
-                Delete all
-              </button>
-            </div>
-          ) : (
-            <button className="button" disabled={!hasChats} onClick={() => setConfirming(true)}>Delete all chats</button>
-          )}
+        {open ? <SavedChats onDeleted={onClose} /> : null}
+
+        <div className="setting">
+          <strong>{t.privacy}</strong>
+          <p>
+            {live ? t.privacyLive : t.privacyPreview} {canDictate ? t.privacyVoice : null} {t.adultsOnly}
+          </p>
         </div>
       </div>
     </dialog>
   );
 }
 
+function SavedChats({ onDeleted }: { onDeleted: () => void }) {
+  const t = useText();
+  const hasChats = useChats((state) => Object.values(state.chats).some((chat) => !chat.temporary));
+  const [confirming, setConfirming] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const backUp = () => {
+    const today = new Date().toLocaleDateString("sv"); // Sweden writes dates as 2026-01-31.
+    download(`almail-ai-backup-${today}.json`, toBackup(Object.values(useChats.getState().chats)), "application/json");
+  };
+
+  const restore = async (file: File) => {
+    let chats;
+    try {
+      chats = fromBackup(await file.text());
+    } catch {
+      return showToast(t.notABackup);
+    }
+    await restoreChats(chats);
+    showToast(t.restored(chats.length));
+  };
+
+  if (confirming) {
+    return (
+      <div className="setting">
+        <strong>{t.chats}</strong>
+        <p>{t.deleteAllSure}</p>
+        <div className="setting-buttons">
+          <button className="button" autoFocus onClick={() => setConfirming(false)}>{t.cancel}</button>
+          <button
+            className="button danger"
+            onClick={() => {
+              deleteAllChats();
+              onDeleted();
+              showToast(t.allDeleted);
+            }}
+          >
+            {t.deleteAll}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="setting">
+      <strong>{t.chats}</strong>
+      <p>{t.savedHere}</p>
+      <div className="setting-buttons">
+        <button className="button" disabled={!hasChats} onClick={backUp}>{t.backUp}</button>
+        <button className="button" onClick={() => fileRef.current?.click()}>{t.restore}</button>
+        <button className="button" disabled={!hasChats} onClick={() => setConfirming(true)}>{t.deleteAll}</button>
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void restore(file);
+          event.target.value = "";
+        }}
+      />
+    </div>
+  );
+}
+
 interface ChoiceProps<T extends string> {
+  name: string;
   label: string;
-  options: { id: T; label: string }[];
+  options: Record<T, string>;
   value: T;
   onChange: (value: T) => void;
 }
 
-function Choice<T extends string>({ label, options, value, onChange }: ChoiceProps<T>) {
+function Choice<T extends string>({ name, label, options, value, onChange }: ChoiceProps<T>) {
   return (
     <fieldset className="setting row">
       <legend>{label}</legend>
       <div className="segments">
-        {options.map((option) => (
-          <label key={option.id}>
-            <input type="radio" name={label} checked={value === option.id} onChange={() => onChange(option.id)} />
-            <span>{option.label}</span>
+        {(Object.entries(options) as [T, string][]).map(([id, label]) => (
+          <label key={id}>
+            <input type="radio" name={name} checked={value === id} onChange={() => onChange(id)} />
+            <span>{label}</span>
           </label>
         ))}
       </div>

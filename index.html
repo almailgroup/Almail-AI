@@ -10,17 +10,21 @@
     <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
     <link rel="manifest" href="./assets/manifest.webmanifest" />
     <script>
-      // Set the theme before first paint, so a dark reload never flashes white.
+      // Set the theme and language before first paint, so a reload never flashes.
       try {
         var saved = JSON.parse(localStorage.getItem("almail:settings") || "{}");
-        var theme = (saved.state || {}).theme || "dark";
+        var state = saved.state || {};
+        var theme = state.theme || "dark";
         if (theme === "system" && !saved.version) theme = "dark";
         var dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        var arabic = state.language === "ar" || (state.language !== "en" && /^ar/i.test(navigator.language));
         document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.lang = arabic ? "ar" : "en";
+        document.documentElement.dir = arabic ? "rtl" : "ltr";
       } catch (e) {}
     </script>
-    <script type="module" crossorigin src="./assets/index-BmC4928N.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-P0yPUtxw.css">
+    <script type="module" crossorigin src="./assets/index-DrW6UN0F.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DEVsvftA.css">
   </head>
   <body>
     <div id="root"></div>

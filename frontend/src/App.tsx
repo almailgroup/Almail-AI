@@ -1,18 +1,23 @@
-import { PanelLeft, SquarePen } from "lucide-react";
+import { MessageCircleDashed, PanelLeft, SquarePen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Background } from "./components/Background";
 import { ChatView } from "./components/ChatView";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { Toast } from "./components/Toast";
+import { useText } from "./i18n";
 import { useMediaQuery } from "./lib/useMediaQuery";
-import { chatInAddress, openChat, useChats } from "./store/chats";
+import { chatInAddress, openChat, setTemporary, useChats } from "./store/chats";
 import { useSettings } from "./store/settings";
 
 export function App() {
+  const t = useText();
   const ready = useChats((state) => state.ready);
   const activeId = useChats((state) => state.activeId);
   const title = useChats((state) => (state.activeId ? state.chats[state.activeId]?.title : undefined));
+
+  // Either the open chat is temporary, or the next one will be.
+  const temporary = useChats((state) => (state.activeId ? Boolean(state.chats[state.activeId]?.temporary) : state.temporary));
 
   // On a phone the sidebar is a drawer over the chat. It always starts closed,
   // so its state isn't saved the way the desktop one is.
@@ -80,13 +85,28 @@ export function App() {
         {background !== "off" ? <Background scene={background} dim={Boolean(activeId)} /> : null}
         <header className="topbar">
           {!sidebarOpen || phone ? (
-            <button ref={toggleRef} className="icon-button" onClick={() => setSidebarOpen(true)} aria-label="Open sidebar">
-              <PanelLeft />
+            <button ref={toggleRef} className="icon-button" onClick={() => setSidebarOpen(true)} aria-label={t.openSidebar}>
+              <PanelLeft className="flips" />
             </button>
           ) : null}
-          <h1 className="topbar-title">{title}</h1>
+          <h1 className="topbar-title" dir="auto">{title}</h1>
+          {activeId && temporary ? (
+            <span className="temporary" title={t.temporaryHint}><MessageCircleDashed />{t.temporary}</span>
+          ) : null}
+          {!activeId ? (
+            <button
+              className="icon-button"
+              data-on={temporary || undefined}
+              aria-pressed={temporary}
+              onClick={() => setTemporary(!temporary)}
+              aria-label={t.temporary}
+              title={t.temporary}
+            >
+              <MessageCircleDashed />
+            </button>
+          ) : null}
           {(!sidebarOpen || phone) && activeId ? (
-            <button className="icon-button" onClick={newChat} aria-label="New chat">
+            <button className="icon-button" onClick={newChat} aria-label={t.newChat}>
               <SquarePen />
             </button>
           ) : null}

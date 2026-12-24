@@ -21,7 +21,7 @@
   --code-3: #0b62d6;
   --code-4: #9a5200;
 
-  --font: "Hanken Grotesk Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: "Hanken Grotesk Variable", "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --column: 46rem;
 }
@@ -74,6 +74,9 @@ textarea { resize: none; }
 
 .lucide { width: 1.125rem; height: 1.125rem; stroke-width: 1.75; flex: none; }
 
+/* Arrows and panels that point the other way in Arabic. */
+[dir="rtl"] .flips { transform: scaleX(-1); }
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -93,7 +96,8 @@ textarea { resize: none; }
 }
 .icon-button.small { width: 1.875rem; height: 1.875rem; border-radius: 0.5rem; }
 .icon-button.small .lucide { width: 1rem; height: 1rem; }
-.icon-button:hover, .icon-button[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.icon-button:disabled { opacity: 0.35; }
+.icon-button:hover:not(:disabled), .icon-button[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
 .icon-button[data-on] { background: var(--accent-soft); color: var(--accent); }
 
 .button {

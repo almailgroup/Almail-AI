@@ -1,44 +1,51 @@
-import { ArrowUp, FileText, Mic, Paperclip, Plus, Square, X } from "lucide-react";
+import { ArrowUp, Mic, Paperclip, Plus, Square, X } from "lucide-react";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { ACCEPT, readFile } from "../lib/files";
-import { canDictate, dictate } from "../lib/speech";
-import { TOOL_IDS, TOOLS } from "../lib/tools";
+import { useText } from "../i18n";
+import { ACCEPT, fits, MAX_FILES, readFile } from "../lib/files";
+import { canDictate, dictate, type Dictation, languageName, nextVoiceLanguage, voiceLanguage } from "../lib/speech";
+import { TOOL_ICONS, TOOLS } from "../lib/tools";
 import type { Tool } from "../lib/types";
-import type { Draft } from "../store/chats";
+import { type Draft, EMPTY_DRAFT, readDraft, writeDraft } from "../store/drafts";
+import { useSettings } from "../store/settings";
 import { showToast } from "../store/toast";
+import { FileList } from "./FileList";
 import { Menu } from "./Menu";
 
 export interface ComposerHandle {
-  fill: (text: string) => void;
+  /** Puts words in front of whatever has been typed. */
+  begin: (starter: string) => void;
 }
 
 interface ComposerProps {
   ref?: Ref<ComposerHandle>;
   /** Each chat keeps its own unsent message. */
   draftKey: string;
+  /** False in temporary chats, where nothing is saved. */
+  keepDraft: boolean;
   busy: boolean;
   onSend: (draft: Draft) => void;
   onStop: () => void;
 }
 
-const EMPTY: Draft = { text: "", files: [], tools: [] };
-const MAX_FILES = 10;
-const drafts = new Map<string, Draft>();
-
-export function Composer({ ref, draftKey, busy, onSend, onStop }: ComposerProps) {
-  const [draft, setDraft] = useState(() => drafts.get(draftKey) ?? EMPTY);
+export function Composer({ ref, draftKey, keepDraft, busy, onSend, onStop }: ComposerProps) {
+  const t = useText();
+  const [draft, setDraft] = useState(() => readDraft(draftKey));
   const [dragging, setDragging] = useState(false);
+  const [reading, setReading] = useState(false);
   const [listening, setListening] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const stopListening = useRef<(() => void) | null>(null);
+  const dictation = useRef<Dictation | null>(null);
+  useSettings((state) => state.voice);
+
+  // For work that finishes later, when the draft may have moved on.
+  const latest = useRef(draft);
+  latest.current = draft;
 
   const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
-  const canSend = Boolean(draft.text.trim() || draft.files.length) && !busy;
+  const canSend = Boolean(draft.text.trim() || draft.files.length) && !busy && !reading;
 
-  useEffect(() => {
-    drafts.set(draftKey, draft);
-  }, [draftKey, draft]);
+  useEffect(() => writeDraft(draftKey, draft, keepDraft), [draftKey, draft, keepDraft]);
 
   // Grow with the text. The stylesheet sets the limit.
   useLayoutEffect(() => {
@@ -50,51 +57,98 @@ export function Composer({ ref, draftKey, busy, onSend, onStop }: ComposerProps)
   useEffect(() => {
     // On touch screens this would pop the keyboard up over the chat.
     if (matchMedia("(hover: hover)").matches) textRef.current?.focus();
-    return () => stopListening.current?.();
+    return () => dictation.current?.cancel();
   }, []);
 
   useImperativeHandle(ref, () => ({
-    fill: (text) => {
-      update({ text });
+    begin: (starter) => {
+      // Pressing a second starter swaps it for the first.
+      const old = t.starters.find((item) => latest.current.text.startsWith(item.text));
+      const typed = latest.current.text.slice(old?.text.length ?? 0);
+      update({ text: starter + typed });
       requestAnimationFrame(() => {
-        textRef.current?.focus();
-        textRef.current?.setSelectionRange(text.length, text.length);
+        const box = textRef.current;
+        box?.focus();
+        box?.setSelectionRange(box.value.length, box.value.length);
       });
     },
   }));
 
-  const addFiles = async (files: File[]) => {
-    const results = await Promise.allSettled(files.map(readFile));
-    const added = results.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
-    const failed = results.find((result) => result.status === "rejected");
-    if (failed) showToast((failed.reason as Error).message);
-    if (draft.files.length + added.length > MAX_FILES) showToast(`You can attach up to ${MAX_FILES} files.`);
-    setDraft((current) => ({ ...current, files: [...current.files, ...added].slice(0, MAX_FILES) }));
+  const addFiles = async (picked: File[]) => {
+    if (!picked.length) return;
+    setReading(true);
+    const results = await Promise.allSettled(picked.map(readFile));
+    setReading(false);
+    const files = [...latest.current.files];
+    let problem = "";
+    for (const result of results) {
+      if (result.status === "rejected") problem ||= (result.reason as Error).message;
+      else if (fits([...files, result.value])) files.push(result.value);
+      else problem ||= t.files.tooMany;
+    }
+    if (problem) showToast(problem);
+    update({ files });
     textRef.current?.focus();
   };
+  const addFilesRef = useRef(addFiles);
+  addFilesRef.current = addFiles;
+
+  // The whole page takes files. Otherwise a near miss would open the file and leave the app.
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files");
+    const blocked = () => Boolean(document.querySelector("dialog[open]"));
+    const onOver = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setDragging(!blocked());
+    };
+    const onLeave = (event: DragEvent) => {
+      if (!event.relatedTarget) setDragging(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setDragging(false);
+      if (!blocked()) void addFilesRef.current([...event.dataTransfer!.files].slice(0, MAX_FILES + 1));
+    };
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
 
   const toggleTool = (tool: Tool) =>
     update({ tools: draft.tools.includes(tool) ? draft.tools.filter((item) => item !== tool) : [...draft.tools, tool] });
 
-  const toggleMic = () => {
-    if (listening) return stopListening.current?.();
-    const before = draft.text && !/\s$/.test(draft.text) ? `${draft.text} ` : draft.text;
+  const listen = () => {
+    const typed = latest.current.text;
+    const before = typed && !/\s$/.test(typed) ? `${typed} ` : typed;
     setListening(true);
-    stopListening.current = dictate(
-      (text) => update({ text: before + text }),
-      (error) => {
-        stopListening.current = null;
+    dictation.current = dictate(
+      (words) => update({ text: before + words }),
+      () => {
+        dictation.current = null;
         setListening(false);
-        if (error) showToast(error);
       },
     );
   };
 
+  const changeVoice = () => {
+    useSettings.getState().set({ voice: nextVoiceLanguage() });
+    dictation.current?.cancel(listen);
+  };
+
   const send = () => {
     if (!canSend) return;
-    stopListening.current?.();
-    setDraft(EMPTY);
-    drafts.delete(draftKey);
+    dictation.current?.cancel();
+    dictation.current = null;
+    setListening(false);
+    setDraft(EMPTY_DRAFT);
+    writeDraft(draftKey, EMPTY_DRAFT);
     onSend(draft);
   };
 
@@ -106,71 +160,43 @@ export function Composer({ ref, draftKey, busy, onSend, onStop }: ComposerProps)
         event.preventDefault();
         send();
       }}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes("Files")) return;
-        event.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
-      }}
-      onDrop={(event) => {
-        if (!event.dataTransfer.files.length) return;
-        event.preventDefault();
-        setDragging(false);
-        void addFiles([...event.dataTransfer.files]);
-      }}
     >
-      {draft.files.length ? (
-        <ul className="files">
-          {draft.files.map((file) => (
-            <li key={file.id} className="file" data-kind={file.kind}>
-              {file.kind === "image" ? <img src={file.data} alt={file.name} /> : <><FileText /><span>{file.name}</span></>}
-              <button
-                type="button"
-                className="file-remove"
-                aria-label={`Remove ${file.name}`}
-                onClick={() => update({ files: draft.files.filter((item) => item.id !== file.id) })}
-              >
-                <X />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <FileList files={draft.files} onRemove={(id) => update({ files: draft.files.filter((file) => file.id !== id) })} />
 
       <textarea
         id="message"
         ref={textRef}
         rows={1}
-        dir="auto"
+        dir={draft.text ? "auto" : undefined}
         value={draft.text}
-        placeholder={dragging ? "Drop files to attach them" : listening ? "Listening…" : "Ask anything"}
-        aria-label="Message"
+        placeholder={dragging ? t.dropFiles : listening ? t.listening : t.placeholder}
+        aria-label={t.message}
         onChange={(event) => update({ text: event.target.value })}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             send();
-          } else if (event.key === "Escape" && busy) onStop();
+          }
         }}
         onPaste={(event) => {
-          if (!event.clipboardData.files.length) return;
+          // Excel and Word add a picture of what was copied. The words matter more.
+          const { files } = event.clipboardData;
+          if (!files.length || event.clipboardData.getData("text/plain").trim()) return;
           event.preventDefault();
-          void addFiles([...event.clipboardData.files]);
+          void addFiles([...files]);
         }}
       />
 
       <div className="composer-bar">
         <Menu
-          label="Add files and tools"
+          label={t.addMenu}
           trigger={<Plus />}
           items={[
-            { label: "Add photos and files", icon: Paperclip, run: () => fileRef.current?.click() },
-            ...TOOL_IDS.map((tool) => ({
-              label: TOOLS[tool].label,
-              icon: TOOLS[tool].icon,
+            { label: t.addFiles, icon: Paperclip, run: () => fileRef.current?.click() },
+            ...TOOLS.map((tool) => ({
+              label: t.tools[tool],
+              icon: TOOL_ICONS[tool],
               checked: draft.tools.includes(tool),
               run: () => toggleTool(tool),
             })),
@@ -178,34 +204,40 @@ export function Composer({ ref, draftKey, busy, onSend, onStop }: ComposerProps)
         />
         <div className="chips">
           {draft.tools.map((tool) => {
-            const { label, icon: Icon } = TOOLS[tool];
+            const Icon = TOOL_ICONS[tool];
             return (
-              <button key={tool} type="button" className="chip" onClick={() => toggleTool(tool)} aria-label={`Turn off ${label}`}>
+              <button key={tool} type="button" className="chip" onClick={() => toggleTool(tool)} aria-label={t.turnOff(t.tools[tool])}>
                 <Icon />
-                <span>{label}</span>
+                <span>{t.tools[tool]}</span>
                 <X />
               </button>
             );
           })}
         </div>
+        {listening ? (
+          <button type="button" className="chip" onClick={changeVoice} aria-label={t.voiceLanguage(languageName(voiceLanguage()))}>
+            {languageName(voiceLanguage())}
+          </button>
+        ) : null}
         {canDictate ? (
           <button
             type="button"
             className="icon-button"
             data-on={listening || undefined}
             aria-pressed={listening}
-            aria-label="Voice typing"
-            onClick={toggleMic}
+            aria-label={t.voiceTyping}
+            title={t.voiceTyping}
+            onClick={() => (listening ? dictation.current?.stop() : listen())}
           >
             <Mic />
           </button>
         ) : null}
         {busy ? (
-          <button type="button" className="send" onClick={onStop} aria-label="Stop reply">
+          <button type="button" className="send" onClick={onStop} aria-label={t.stopReply}>
             <Square className="stop-icon" />
           </button>
         ) : (
-          <button type="submit" className="send" disabled={!canSend} aria-label="Send message">
+          <button type="submit" className="send" disabled={!canSend} aria-label={t.sendMessage}>
             <ArrowUp />
           </button>
         )}
