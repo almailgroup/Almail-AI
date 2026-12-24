@@ -30,9 +30,10 @@ private struct BlockView: View {
             Text(InlineText.styled(text))
                 .font([Font.title2, .title3, .headline][min(level, 3) - 1].weight(.semibold))
                 .padding(.top, 4)
+                .modifier(WholeText())
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
-            Text(InlineText.styled(text)).lineSpacing(3)
+            Text(InlineText.styled(text)).lineSpacing(3).modifier(WholeText())
         case .code(let language, let text):
             CodeView(language: language, text: text)
         case .math(let tex):
@@ -57,8 +58,17 @@ private struct BlockView: View {
     }
 }
 
+/// Takes the whole width and as many lines as it needs.
+/// Without this, iOS 27 can keep the width a line had while it was being written, and cut off its last words.
+private struct WholeText: ViewModifier {
+    func body(content: Content) -> some View {
+        content.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct ListView: View {
     var items: [MarkdownItem]
+    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -77,7 +87,7 @@ private struct ListView: View {
     private func marker(_ marker: MarkdownItem.Marker) -> some View {
         switch marker {
         case .bullet: Text(verbatim: "•").foregroundStyle(.secondary).accessibilityHidden(true)
-        case .number(let number): Text(verbatim: "\(number).").monospacedDigit().foregroundStyle(.secondary)
+        case .number(let number): Text(verbatim: (direction == .rightToLeft ? "\u{200F}" : "") + "\(number).").monospacedDigit().foregroundStyle(.secondary)
         case .task(let done): Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(.secondary).accessibilityLabel(done ? "Done" : "Not done")
         }
     }
@@ -136,12 +146,15 @@ private struct TableView: View {
         }
         .background(.fill.quaternary, in: .rect(cornerRadius: 16))
         // VoiceOver reads a row at a time, with the name of each column.
-        .accessibilityChildren {
+        .accessibilityHidden(true)
+        .overlay {
             VStack(spacing: 0) {
+                Color.clear
                 ForEach(Array(spokenRows.enumerated()), id: \.offset) { _, row in
                     Color.clear.accessibilityElement().accessibilityLabel(row)
                 }
             }
+            .allowsHitTesting(false)
         }
     }
 
