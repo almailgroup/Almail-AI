@@ -1,0 +1,54 @@
+name: iOS app
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # A standard runner, free for public repositories.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVICE: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+      - name: Create the Xcode project
+        run: |
+          brew install --quiet xcodegen
+          xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DEVICE" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tee build.log | xcbeautify --renderer github-actions
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DEVICE" \
+            -derivedDataPath build -resultBundlePath result.xcresult | tee test.log | xcbeautify --renderer github-actions
+      - name: Collect the screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          [ -d result.xcresult ] && xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots || true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots
+          path: |
+            ios/screenshots
+            ios/*.log
+          retention-days: 14
