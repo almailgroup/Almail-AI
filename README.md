@@ -49,12 +49,13 @@ After `npm run deploy`, commit and push to `main` to publish.
 ## Features
 
 - Replies appear as they're written, with stop, try again, copy and read aloud
+- A reply cut short by a refresh or a lost connection is kept, with a Continue button
 - Editing a message or trying again keeps the old version: `‹ 2/3 ›`
 - Images, PDFs, Word, Excel, PowerPoint and text files, by button, paste, or
   dropping them anywhere on the page
 - Copied replies paste into Word, Outlook and Excel with real tables
 - Voice typing in English, Arabic or the browser's language, where supported
-- Think longer, for harder questions
+- Think longer, for harder questions, which can also calculate exact answers
 - Chats you can search, pin, rename, download and delete, with undo
 - Temporary chats that are never saved
 - Back up and restore every chat
@@ -81,6 +82,11 @@ There are no accounts yet.
 4. For exact limits, create a D1 database under **Storage & Databases** and add
    it to the Worker under **Bindings**, with the variable name `DB`. The Worker
    sets up its own table. Without it the limits are only approximate.
+5. To check that it's the latest version, open the Worker's address in a
+   browser. It should say `"version":2`.
+
+If `worker.js` changes, repeat steps 1 and 2. The site works with either version
+while you do. The iPhone app needs version 2.
 
 The site checks for the Worker each time it opens, so real answers start as soon
 as it's installed. If you use another Worker address, set it in
@@ -88,7 +94,12 @@ as it's installed. If you use another Worker address, set it in
 
 The models, the limits and the allowed sites are in `SETTINGS` at the top of
 `worker.js`. The limits start at 8 messages a minute and 60 a day for each
-visitor, and 500 a day for the whole site.
+person, 200 a day for each internet address, which an office may share, and 500
+a day for everyone.
+
+To see why a reply was slow or failed, open the Worker's **Logs** in Cloudflare.
+Each try is listed with its model, its time and how it ended. What people write
+is never logged.
 
 Worth knowing:
 
@@ -102,14 +113,18 @@ Worth knowing:
 ## How the two halves talk
 
 The site sends `POST` with `{ messages, instructions, think }`. Each message has
-a `role`, `text` and `files`. The Worker answers with one JSON object per line:
+a `role`, `text` and `files`. An `X-Visitor` header holds a random number for
+that browser, so people who share a connection are counted apart. The Worker
+answers with one JSON object per line:
 
 | Line | Meaning |
 | :-- | :-- |
+| `{"type":"start","left":59}` | It's working on it, and how many messages are left today |
+| `{"type":"status","state":"…"}` | What it's doing: `waiting`, `thinking` or `calculating` |
 | `{"type":"text","text":"…"}` | The next piece of the reply, in Markdown |
 | `{"type":"done"}` | The reply is complete |
 | `{"type":"error","code":"…"}` | It couldn't finish |
 
 If it refuses straight away, it answers with an error status and
-`{"error":"…"}`. The codes, and the words shown for each, are under `problems`
-in `frontend/src/i18n/en.ts`.
+`{"error":"…"}`, with `"retryAfter"` in seconds if it's a limit. The codes, and
+the words shown for each, are under `problems` in `frontend/src/i18n/en.ts`.

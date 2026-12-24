@@ -1,4 +1,4 @@
-import type { ReplyProblem, Tool } from "../lib/types";
+import type { Progress, ReplyProblem, Tool } from "../lib/types";
 
 export const en = {
   you: "You",
@@ -36,6 +36,7 @@ export const en = {
   ],
   notePreview: "Preview: replies are samples until an AI model is connected.",
   noteLive: "Almail AI can make mistakes. Don't share anything confidential.",
+  notePrivacy: "Privacy",
   temporary: "Temporary chat",
   temporaryHint: "This chat won't be saved. It's gone when you leave it.",
 
@@ -55,9 +56,12 @@ export const en = {
   stopReply: "Stop reply",
   toBottom: "Scroll to latest message",
 
-  thinking: "Thinking",
+  progress: { waiting: "Thinking", thinking: "Thinking", calculating: "Calculating" } satisfies Record<Progress, string>,
+  thinkingLonger: "Thinking longer",
   replying: "Almail AI is replying",
   stopped: "This reply was stopped.",
+  interrupted: "This reply was interrupted.",
+  continue: "Continue",
   away: "Being answered in another tab.",
   tryAgain: "Try again",
   copy: "Copy",
@@ -73,15 +77,20 @@ export const en = {
   image: "Image",
   problems: {
     offline: "Couldn't reach Almail AI. Check your connection and try again.",
-    limit: "You've sent a lot of messages. Wait a minute and try again. There's also a daily limit.",
-    quota: "Almail AI has reached its limit for now. Try again later.",
+    limit: "You're sending messages very quickly.",
+    daily: "You've reached today's message limit.",
+    quota: "Almail AI has reached its limit for now.",
     busy: "Almail AI is very busy right now. Try again in a moment.",
+    slow: "This is taking too long to work out. Ask for one part at a time, or use Think longer if it's off.",
     blocked: "Almail AI can't answer this one. Try asking it another way.",
     too_large: "This chat has too much attached. Start a new chat or attach less.",
     setup: "Almail AI isn't set up yet.",
     cut: "The reply was cut off before the end.",
     failed: "Something went wrong. Try again.",
   } satisfies Record<ReplyProblem, string>,
+  tryAgainIn: (seconds: string) => `Try again in ${seconds}.`,
+  tryAgainAt: (time: string, tomorrow: boolean) => `Try again after ${time}${tomorrow ? " tomorrow" : ""}.`,
+  tryAgainLater: "Try again later.",
 
   theme: "Theme",
   themes: { system: "Auto", light: "Light", dark: "Dark" },
@@ -121,6 +130,7 @@ export const en = {
     oldOffice: (name: string) => `${name} has a password or is in an old Office format. Remove the password, or save it as .docx, .xlsx or .pptx.`,
     damaged: (name: string) => `${name} couldn't be read. It may be damaged.`,
     empty: (name: string) => `${name} has no text to read.`,
+    leftOut: "[This file also has pictures or charts, which weren't attached.]",
     tooLong: (name: string) => `${name} has too much text. Attach a smaller part of it.`,
   },
   sheet: "Sheet",

@@ -12,18 +12,21 @@ type Parts = Record<string, Uint8Array>;
 
 export function officeText(bytes: Uint8Array): string {
   let unpacked = 0;
+  let pictures = false;
   const parts = unzipSync(bytes, {
     filter: ({ name, originalSize }) => {
+      pictures ||= /\/(media|charts)\/[^/]+$/.test(name);
       if (!/\.(xml|rels)$/.test(name)) return false;
       unpacked += originalSize;
       if (unpacked > MAX_UNPACKED) throw new Error("Too big");
       return true;
     },
   });
-  if (parts["word/document.xml"]) return wordText(parts);
-  if (parts["xl/workbook.xml"]) return excelText(parts);
-  if (parts["ppt/presentation.xml"]) return powerPointText(parts);
-  throw new Error("Not an Office file");
+  const reader = parts["word/document.xml"] ? wordText : parts["xl/workbook.xml"] ? excelText : parts["ppt/presentation.xml"] ? powerPointText : null;
+  if (!reader) throw new Error("Not an Office file");
+  const words = reader(parts);
+  // Said in the text, so the AI knows it too.
+  return words.trim() && pictures ? `${words}\n\n${text().files.leftOut}` : words;
 }
 
 function read(parts: Parts, path: string) {

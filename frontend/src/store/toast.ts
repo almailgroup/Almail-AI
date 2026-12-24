@@ -12,7 +12,7 @@ let timer: ReturnType<typeof setTimeout>;
 export function showToast(text: string, action?: Toast["action"]) {
   clearTimeout(timer);
   useToast.setState({ toast: { text, action } });
-  timer = setTimeout(hideToast, action ? 7000 : 4000);
+  timer = setTimeout(hideToast, (action ? 7000 : 4000) + 2000 * (text.split("\n").length - 1));
 }
 
 export function hideToast() {

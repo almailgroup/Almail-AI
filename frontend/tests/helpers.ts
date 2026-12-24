@@ -28,6 +28,39 @@ export function live(reply: (body: any) => object[]) {
     return route.fulfill({ contentType: "application/x-ndjson", body: events.map((event) => `${JSON.stringify(event)}\n`).join("") });
   };
 }
+/** Answers piece by piece, as the page is told with window.feed(…). Requests are kept in window.asked. */
+export const fed = () => {
+  const real = window.fetch;
+  const w = window as any;
+  w.asked = [];
+  window.fetch = async (url, init) => {
+    if (!String(url).includes("workers.dev")) return real(url, init);
+    if (init?.method !== "POST") return Response.json({ name: "almail-ai", ready: true, version: 2 });
+    w.asked.push({ ...JSON.parse(String(init.body)), visitor: (init.headers as any)["X-Visitor"] });
+    const encoder = new TextEncoder();
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          init.signal?.addEventListener("abort", () => controller.error(new DOMException("Stopped", "AbortError")));
+          w.feed = (...events: object[]) => events.forEach((event) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)));
+        },
+      }),
+    );
+  };
+};
+export async function feed(page: Page, ...events: object[]) {
+  await page.waitForFunction(() => (window as any).feed);
+  await page.evaluate((events) => (window as any).feed(...events), events);
+}
+export const words = (text: string) => ({ type: "text", text });
+export const done = { type: "done" };
+
+/** A PDF that looks whole, of any size. */
+export const pdf = (size = 100) => {
+  const end = "\nstartxref\n9\n%%EOF";
+  return Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(Math.max(0, size - 9 - end.length)), Buffer.from(end)]);
+};
+
 export const say = (text: string) => [{ type: "text", text }, { type: "done" }];
 
 export const box = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });

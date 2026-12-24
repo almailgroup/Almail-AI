@@ -41,6 +41,7 @@ export function Composer({ ref, draftKey, keepDraft, busy, onSend, onStop }: Com
   // For work that finishes later, when the draft may have moved on.
   const latest = useRef(draft);
   latest.current = draft;
+  const gone = useRef(false);
 
   const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
   const canSend = Boolean(draft.text.trim() || draft.files.length) && !busy && !reading;
@@ -57,7 +58,11 @@ export function Composer({ ref, draftKey, keepDraft, busy, onSend, onStop }: Com
   useEffect(() => {
     // On touch screens this would pop the keyboard up over the chat.
     if (matchMedia("(hover: hover)").matches) textRef.current?.focus();
-    return () => dictation.current?.cancel();
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      dictation.current?.cancel();
+    };
   }, []);
 
   useImperativeHandle(ref, () => ({
@@ -80,13 +85,15 @@ export function Composer({ ref, draftKey, keepDraft, busy, onSend, onStop }: Com
     const results = await Promise.allSettled(picked.map(readFile));
     setReading(false);
     const files = [...latest.current.files];
-    let problem = "";
+    const problems = new Set<string>();
     for (const result of results) {
-      if (result.status === "rejected") problem ||= (result.reason as Error).message;
+      if (result.status === "rejected") problems.add((result.reason as Error).message);
       else if (fits([...files, result.value])) files.push(result.value);
-      else problem ||= t.files.tooMany;
+      else problems.add(t.files.tooMany);
     }
-    if (problem) showToast(problem);
+    if (problems.size) showToast([...problems].slice(0, 3).join("\n"));
+    // A big photo can take a moment, and another chat may be open by then.
+    if (gone.current) return writeDraft(draftKey, { ...readDraft(draftKey), files }, keepDraft);
     update({ files });
     textRef.current?.focus();
   };

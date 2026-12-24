@@ -11,10 +11,10 @@
   --hover: rgb(0 0 0 / 0.05);
   --line: #e4e4e4;
   --ink: #0c0c0c;
-  --ink-2: #636363;
-  --accent: #0b62d6;
+  --ink-2: #5e5e5e;
+  --accent: #0a58c2;
   --accent-soft: #e8f1fd;
-  --danger: #c02626;
+  --danger: #b42222;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.07);
   --code-1: #a3308a;
   --code-2: #1a7043;
@@ -142,8 +142,7 @@ textarea { resize: none; }
 .menu-item[data-danger], .menu-item[data-danger] .lucide { color: var(--danger); }
 
 @media (pointer: coarse) {
-  .icon-button { width: 2.5rem; height: 2.5rem; }
-  .icon-button.small { width: 2.25rem; height: 2.25rem; }
+  .icon-button, .icon-button.small { width: 2.75rem; height: 2.75rem; }
   /* Anything smaller makes iPhones zoom in when a field is tapped. */
   input, textarea { font-size: 1rem !important; }
 }

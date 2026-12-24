@@ -1,7 +1,7 @@
 // Run from this folder with: node --test
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, mock, test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 import worker from "./worker.js";
 
 // Hold the clock still, so the per-minute limit can't reset half way through.
@@ -9,23 +9,28 @@ mock.timers.enable({ apis: ["Date"], now: Date.now() });
 
 const SITE = "https://almailgroup.github.io";
 const realFetch = globalThis.fetch;
-console.error = () => {};
+console.error = console.log = () => {};
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
+// Models that fail are left alone for a while, so time moves on between tests.
+beforeEach(() => mock.timers.tick(2 * 3600_000));
+
 let visitors = 0;
-const post = (body, { ip = `10.0.0.${++visitors}`, origin = SITE, env = {} } = {}) =>
+const post = (body, { ip = `10.0.0.${++visitors}`, origin = SITE, env = {}, visitor } = {}) =>
   worker.fetch(
     new Request("https://worker.test/", {
       method: "POST",
-      headers: { Origin: origin, "CF-Connecting-IP": ip, "Content-Type": "application/json" },
+      headers: { Origin: origin, "CF-Connecting-IP": ip, "Content-Type": "application/json", ...(visitor ? { "X-Visitor": visitor } : {}) },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
     { GEMINI_API_KEY: "secret-key", ...env },
   );
 const hello = { messages: [{ role: "user", text: "Hello" }] };
-const events = async (response) => (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
+/** What the visitor is told, without the first line and the progress reports. */
+const all = async (response) => (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
+const events = async (response) => (await all(response)).filter(({ type }) => type !== "start" && type !== "status");
 const sse = (...chunks) => new Response(chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\r\n\r\n`).join(""));
 const says = (text, finishReason) => ({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason }] });
 
@@ -86,14 +91,16 @@ test("sends history, files and instructions in Gemini's format", async () => {
     ],
   }));
   const { body, url } = calls[0];
+  assert.deepEqual(body.tools, [{ code_execution: {} }]);
   assert.deepEqual(body.contents, [
-    { role: "user", parts: [{ text: "one" }, { inline_data: { mime_type: "image/png", data: "AAAA" } }, { text: "two" }] },
+    { role: "user", parts: [{ text: "one" }, { text: 'File "a.png":' }, { inline_data: { mime_type: "image/png", data: "AAAA" } }, { text: "two" }] },
     { role: "model", parts: [{ text: "three" }] },
     { role: "user", parts: [{ text: 'File "n.txt":\nnotes' }, { text: "four" }] },
   ]);
   assert.match(body.system_instruction.parts[0].text, /Be brief/);
   assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, "high");
-  assert.match(url, /gemini-3\.6-flash/);
+  assert.equal(body.generationConfig.thinkingConfig.includeThoughts, true);
+  assert.match(url, /gemini-helium/);
 });
 
 test("moves to the next model when one is busy, and says when all are out", async () => {
@@ -150,5 +157,153 @@ for (const [name, env] of [["in memory", {}], ["with a database", { DB: d1() }]]
 
 test("tells the site it is ready, without revealing the key", async () => {
   const response = await worker.fetch(new Request("https://worker.test/", { headers: { Origin: SITE } }), { GEMINI_API_KEY: "secret-key" });
-  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true });
+  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true, version: 2 });
+});
+
+test("each person in an office has their own limit, and the office has one too", async () => {
+  gemini(() => sse(says("ok", "STOP")));
+  const ip = "198.51.100.7";
+  const person = (n) => `visitor-number-${String(n).padStart(4, "0")}`;
+  const send = async (n) => (await post(hello, { ip, visitor: person(n) })).status;
+  for (let i = 0; i < 8; i++) assert.equal(await send(1), 200);
+  assert.equal(await send(1), 429);
+  assert.equal(await send(2), 200);
+  // Making up new visitors doesn't get past the address's own limit.
+  let answered = 0;
+  for (let n = 3; n < 60; n++) answered += (await send(n)) === 200;
+  assert.equal(answered, 20);
+});
+
+test("says which limit was reached, when it ends, and how many messages are left", async () => {
+  gemini(() => sse(says("ok", "STOP")));
+  const env = { DB: d1() };
+  const visitor = "a-steady-visitor-1";
+  const send = () => post(hello, { ip: "198.51.100.8", visitor, env });
+  assert.deepEqual((await all(await send()))[0], { type: "start", left: 59 });
+  for (let i = 0; i < 7; i++) await send();
+  const minute = await (await send()).json();
+  assert.equal(minute.error, "limit");
+  assert.ok(minute.retryAfter > 0 && minute.retryAfter <= 60);
+  let last;
+  for (let i = 0; i < 60; i++) {
+    mock.timers.tick(61_000);
+    last = await send();
+  }
+  const { error, retryAfter } = await last.json();
+  assert.equal(error, "daily");
+  assert.ok(retryAfter > 60 && retryAfter <= 86_400);
+});
+
+test("reports thinking and calculating, but never shows the code", async () => {
+  const parts = (...parts) => ({ candidates: [{ content: { parts } }] });
+  gemini(() => sse(
+    parts({ text: "plan", thought: true }),
+    parts({ executableCode: { language: "PYTHON", code: "print(6*7)" } }),
+    parts({ codeExecutionResult: { outcome: "OUTCOME_OK", output: "42" } }),
+    says("It's 42.", "STOP"),
+  ));
+  assert.deepEqual((await all(await post({ ...hello, think: true }))).slice(1), [
+    { type: "status", state: "thinking" },
+    { type: "status", state: "calculating" },
+    { type: "status", state: "thinking" },
+    { type: "text", text: "It's 42." },
+    { type: "done" },
+  ]);
+});
+
+test("doesn't offer calculating with a PDF, and does without if Gemini objects", async () => {
+  const pdf = { kind: "pdf", name: "a.pdf", data: "data:application/pdf;base64,JVBERg==" };
+  let calls = gemini(() => sse(says("ok", "STOP")));
+  await events(await post({ messages: [{ role: "user", text: "Read", files: [pdf] }], think: true }));
+  assert.equal(calls[0].body.tools, undefined);
+  calls = gemini(new Response('{"error":{"code":400}}', { status: 400 }), () => sse(says("ok", "STOP")));
+  assert.deepEqual(await events(await post({ ...hello, think: true })), [{ type: "text", text: "ok" }, { type: "done" }]);
+  assert.equal(calls[0].url, calls[1].url);
+  assert.equal(calls[1].body.tools, undefined);
+});
+
+test("a wrong key is reported at once, and errors inside an answer count", async () => {
+  const calls = gemini(() => new Response("API_KEY_INVALID", { status: 400 }));
+  assert.deepEqual(await events(await post(hello)), [{ type: "error", code: "setup" }]);
+  assert.equal(calls.length, 1);
+  gemini(() => sse({ error: { code: 429, message: "slow down" } }));
+  assert.deepEqual(await events(await post(hello)), [{ type: "error", code: "busy" }]);
+});
+
+test("leaves a model that is out of quota alone for a while", async () => {
+  const calls = gemini(new Response("PerDay", { status: 429 }), () => sse(says("ok", "STOP")));
+  await events(await post(hello));
+  await events(await post(hello));
+  const [first, second, third] = calls.map(({ url }) => url);
+  assert.notEqual(first, second);
+  assert.equal(third, second);
+});
+
+test("waits for a model that is still thinking, and drops one that says nothing", async () => {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: Date.now() + 90 * 86_400_000 });
+  const encoder = new TextEncoder();
+  const pass = async (seconds) => {
+    for (let i = 0; i < seconds; i++) {
+      mock.timers.tick(1000);
+      for (let j = 0; j < 5; j++) await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  let gemini1;
+  const open = (init) => new Response(new ReadableStream({
+    start(controller) {
+      gemini1 = controller;
+      init.signal.addEventListener("abort", () => controller.error(new Error("aborted")));
+    },
+  }));
+  const say = (chunk) => gemini1.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
+
+  let calls = gemini(open);
+  let answer = post({ ...hello, think: true }).then(all);
+  while (!gemini1) await pass(1);
+  for (let i = 0; i < 5; i++) {
+    say({ candidates: [{ content: { parts: [{ text: "hmm", thought: true }] } }] });
+    await pass(30);
+  }
+  say(says("Done.", "STOP"));
+  gemini1.close();
+  let told = await answer;
+  assert.equal(calls.length, 1);
+  assert.deepEqual(told.slice(-2), [{ type: "text", text: "Done." }, { type: "done" }]);
+  // Two and a half minutes of thinking, with a sign of life every five seconds.
+  assert.ok(told.filter(({ type }) => type === "status").length >= 29);
+
+  calls = gemini((init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted")))));
+  answer = post(hello).then(all);
+  while (!calls.length) await pass(1);
+  await pass(60);
+  told = await answer;
+  assert.equal(calls.length, 3);
+  assert.deepEqual(told.at(-1), { type: "error", code: "slow" });
+});
+
+test("a reply that starts just before the deadline is still finished", async () => {
+  const encoder = new TextEncoder();
+  const line = (chunk) => encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`);
+  const thought = { candidates: [{ content: { parts: [{ text: "hmm", thought: true }] } }] };
+  // Thinks at 15 and 30 seconds, starts at 47 and ends at 53. The deadline is 50.
+  const plan = [[15, thought], [30, thought], [47, says("The answer")], [53, says(" is 42.", "STOP")]];
+  gemini((init) => new Response(new ReadableStream({
+    start(controller) {
+      init.signal.addEventListener("abort", () => { try { controller.error(new Error("aborted")); } catch {} });
+      for (const [second, chunk] of plan) setTimeout(() => {
+        try { controller.enqueue(line(chunk)); if (second === 53) controller.close(); } catch {}
+      }, second * 1000);
+    },
+  })));
+  const answer = post(hello).then(all);
+  for (let i = 0; i < 60; i++) {
+    mock.timers.tick(1000);
+    for (let j = 0; j < 5; j++) await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.deepEqual((await answer).filter(({ type }) => type !== "status").slice(-3), [
+    { type: "text", text: "The answer" },
+    { type: "text", text: " is 42." },
+    { type: "done" },
+  ]);
 });

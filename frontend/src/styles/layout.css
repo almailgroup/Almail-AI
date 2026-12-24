@@ -41,7 +41,7 @@
 }
 .nav-row > .lucide { color: var(--ink-2); }
 .nav-row:hover { background: var(--hover); }
-.search:focus-within { background: var(--hover); }
+.search:focus-within { background: var(--hover); box-shadow: inset 0 0 0 1px var(--ink-2); }
 .search { cursor: text; padding-inline-end: 0.25rem; }
 .search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0; }
 .search input::placeholder { color: var(--ink); }
@@ -56,6 +56,10 @@
 .chat-row:hover, .chat-row:focus-within { background: var(--hover); }
 .chat-row[data-active] { background: var(--hover); }
 .chat-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -64,11 +68,10 @@
   font-size: 0.9375rem;
   text-align: start;
 }
-.chat-link > * { display: block; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.chat-link:focus-visible { outline-offset: -2px; }
+/* Clamped rather than ellipsed: an ellipsis cuts the wrong end of a title that mixes Arabic and English. */
+.chat-link > *, .topbar-title span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; }
 .chat-link small { color: var(--ink-2); font-size: 0.8125rem; }
-/* A title in the other language still lines up with the rest of the list. */
-[dir="ltr"] .chat-link > * { text-align: left; }
-[dir="rtl"] .chat-link > * { text-align: right; }
 .chat-row .icon-button { opacity: 0; }
 .chat-row:hover .icon-button, .chat-row[data-active] .icon-button,
 .chat-row .icon-button:focus-visible, .chat-row .icon-button[aria-expanded="true"] { opacity: 1; }
@@ -81,12 +84,11 @@
 @keyframes appear { from { opacity: 0; } }
 
 .topbar { display: flex; align-items: center; gap: 0.25rem; flex: none; height: 3.5rem; padding: 0 0.75rem; }
-.topbar-title { flex: 1; min-width: 0; padding: 0 0.5rem; overflow: hidden; color: var(--ink-2); font-size: 0.9375rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-title { display: flex; flex: 1; min-width: 0; padding: 0 0.5rem; color: var(--ink-2); font-size: 0.9375rem; font-weight: 500; }
 .temporary { display: flex; align-items: center; gap: 0.375rem; flex: none; padding: 0 0.5rem; color: var(--ink-2); font-size: 0.875rem; }
 .temporary .lucide { width: 1rem; height: 1rem; }
-/* A title in the other language stays beside the sidebar. */
-[dir="ltr"] .topbar-title { text-align: left; }
-[dir="rtl"] .topbar-title { text-align: right; }
+.temporary-switch { display: flex; align-items: center; gap: 0.375rem; width: auto; padding: 0 0.75rem; background: var(--glass); font-size: 0.875rem; }
+.temporary-switch .lucide { width: 1rem; height: 1rem; }
 .scrim { display: none; }
 
 .dialog {
@@ -131,11 +133,17 @@
 
 .toast-area { position: fixed; z-index: 30; top: calc(0.75rem + env(safe-area-inset-top)); left: 50%; width: max-content; max-width: calc(100vw - 2rem); transform: translateX(-50%); }
 .toast { display: flex; align-items: center; gap: 0.875rem; padding: 0.625rem 1rem; border-radius: 0.875rem; background: var(--ink); color: var(--bg); font-size: 0.875rem; box-shadow: var(--shadow); animation: rise 0.18s ease; }
+.toast span { white-space: pre-line; }
 .toast button { margin: -0.25rem -0.375rem; padding: 0.25rem 0.375rem; border-radius: 0.375rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 @keyframes rise { from { opacity: 0; transform: translateY(-6px); } }
 
 @media (hover: none) {
   .chat-row .icon-button { opacity: 1; }
+}
+@media (pointer: coarse) {
+  .nav-row, .chat-row { height: 2.75rem; }
+  .chat-row[data-found] { height: 3.5rem; }
+  .temporary-switch.icon-button { width: auto; }
 }
 
 @media (max-width: 760px) {

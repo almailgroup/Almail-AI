@@ -8,8 +8,10 @@ import { canDictate } from "../lib/speech";
 import { deleteAllChats, restoreChats, useChats } from "../store/chats";
 import { useSettings } from "../store/settings";
 import { showToast } from "../store/toast";
+import { Toast } from "./Toast";
 
-export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** `open` says where to start: at the top, or at the privacy note. */
+export function SettingsDialog({ open, onClose }: { open: "top" | "privacy" | null; onClose: () => void }) {
   const t = useText();
   const ref = useRef<HTMLDialogElement>(null);
   const { language, theme, background, instructions, set } = useSettings();
@@ -18,6 +20,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
   useEffect(() => {
     if (open) ref.current?.showModal();
     else ref.current?.close();
+    if (open === "privacy") document.getElementById("privacy")?.scrollIntoView();
   }, [open]);
 
   return (
@@ -63,13 +66,15 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
 
         {open ? <SavedChats onDeleted={onClose} /> : null}
 
-        <div className="setting">
+        <div className="setting" id="privacy">
           <strong>{t.privacy}</strong>
           <p>
             {live ? t.privacyLive : t.privacyPreview} {canDictate ? t.privacyVoice : null} {t.adultsOnly}
           </p>
         </div>
       </div>
+      {/* An open dialog covers the rest of the page, so messages have to show inside it. */}
+      {open ? <Toast /> : null}
     </dialog>
   );
 }

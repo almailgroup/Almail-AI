@@ -8,9 +8,11 @@ import { create } from "zustand";
 import { ReplyError, streamReply } from "../api/chat";
 import { text as strings } from "../i18n";
 import { titleFrom } from "../lib/chats";
-import { addMessage, currentPath, mergeChats, showMessage, upgradeChat, versionsOf } from "../lib/tree";
-import type { Attachment, Chat, Message } from "../lib/types";
+import { carryOn, cutBack, join, maybeRepeating, withoutEndMark } from "../lib/resume";
+import { addMessage, canContinue, currentPath, isUnfinished, mergeChats, pathBefore, showMessage, upgradeChat, versionsOf } from "../lib/tree";
+import type { Attachment, Chat, Message, Progress } from "../lib/types";
 import { type Draft, EMPTY_DRAFT, NEW_CHAT, readDraft, writeDraft } from "./drafts";
+import { forgetReply, keepReply, keptReplies, keptReply } from "./partials";
 import { useSettings } from "./settings";
 import { showToast } from "./toast";
 
@@ -25,6 +27,8 @@ interface ChatsState {
   temporary: boolean;
   /** A search result to scroll to. */
   found: { messageId: string; query: string } | null;
+  /** What the AI is doing in chats where the next words haven't arrived, and since when. */
+  progress: Record<string, { state: Progress; since: number }>;
 }
 
 export const useChats = create<ChatsState>(() => ({
@@ -33,6 +37,7 @@ export const useChats = create<ChatsState>(() => ({
   activeId: null,
   temporary: false,
   found: null,
+  progress: {},
 }));
 
 const db = createStore("almail", "chats");
@@ -52,7 +57,9 @@ export async function loadChats() {
   try {
     const all = await entries<string, Chat>(db);
     for (const [id] of all) saved.add(id);
-    useChats.setState({ chats: Object.fromEntries(all.map(([id, chat]) => [id, settle(upgradeChat(chat), "stopped")])) });
+    useChats.setState({ chats: Object.fromEntries(all.map(([id, chat]) => [id, settle(upgradeChat(chat), "away")])) });
+    await Promise.all(Object.values(useChats.getState().chats).map(recoverAll));
+    await Promise.all(keptReplies().map(([id, chatId]) => recover(chatId, id)));
   } catch {
     showToast(strings().cantStore);
   }
@@ -138,58 +145,168 @@ function userMessage(parentId: string | null, { text, files, tools }: Draft): Me
 }
 
 /** Answers the last message showing, or the one given. */
-async function reply(chatId: string, answerTo?: string) {
+function reply(chatId: string, answerTo?: string) {
   const chat = getChat(chatId)!;
-  let path = currentPath(chat);
-  if (answerTo) path = path.slice(0, path.findIndex((message) => message.id === answerTo) + 1);
-  const asked = path.at(-1)!;
-  const tools = asked.tools ?? [];
-  const controller = new AbortController();
-  running.set(chatId, controller);
-
+  const asked = chat.messages.find((message) => message.id === answerTo) ?? currentPath(chat).at(-1)!;
   const message: Message = {
     id: crypto.randomUUID(),
     parentId: asked.id,
     role: "assistant",
     at: Date.now(),
     text: "",
-    tools,
+    tools: asked.tools ?? [],
     status: "streaming",
   };
   write({ ...addMessage(chat, message), updatedAt: Date.now() });
-  void save(chatId);
+  const controller = new AbortController();
+  running.set(chatId, controller);
+  return navigator.locks.request(lockOf(message.id), () => receive(chatId, message.id, controller));
+}
 
-  let text = "";
-  let drawn = 0;
-  let end: Partial<Message> = { status: undefined };
+/** Carries on a reply that was cut short, in the same message. */
+export function continueReply(chatId: string, messageId: string) {
+  // If the lock is taken, another tab is already carrying it on.
+  return navigator.locks.request(lockOf(messageId), { ifAvailable: true }, async (lock) => {
+    if (!lock) return;
+    await catchUp(chatId);
+    const chat = getChat(chatId);
+    const message = chat?.messages.find((other) => other.id === messageId);
+    if (!chat || !message || isBusy(chat) || !canContinue(message)) return;
+    const controller = new AbortController();
+    running.set(chatId, controller);
+    patchMessage(chatId, messageId, { status: "streaming", error: undefined, retryAt: undefined, continued: (message.continued ?? 0) + 1 });
+    await receive(chatId, messageId, controller, message);
+  });
+}
+
+/** Fills in a reply as it arrives. `before` is what it was, if it's being carried on. */
+async function receive(chatId: string, messageId: string, controller: AbortController, before?: Message) {
+  void save(chatId);
+  const chat = getChat(chatId);
+  const asked = chat ? pathBefore(chat, messageId) : [];
+  const { tools, continued } = chat?.messages.find((message) => message.id === messageId) ?? {};
+  const cut = before && cutBack(before.text);
+  const messages: Message[] = asked.filter((message) => message.text || message.files?.length);
+  if (cut) {
+    messages.push({ ...before, text: cut.text }, { id: "", parentId: null, role: "user", at: 0, text: carryOn(cut) });
+  }
+
+  const keep = (text: string, end?: Pick<Message, "status" | "error">) => {
+    if (!chat?.temporary && getChat(chatId)) keepReply(messageId, { chatId, text, continued, end });
+  };
+
+  let words = "";
+  let text = before?.text ?? "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const draw = () => {
+    timer = undefined;
+    patchMessage(chatId, messageId, { text });
+  };
+  let end: Pick<Message, "status" | "error" | "retryAt"> = {};
+  setProgress(chatId, "waiting");
   try {
-    const pieces = streamReply({
-      messages: path.filter((other) => other.text || other.files?.length),
+    if (!chat) return;
+    const events = streamReply({
+      messages,
       instructions: useSettings.getState().instructions.trim(),
-      tools,
+      tools: tools ?? [],
       signal: controller.signal,
     });
-    for await (const piece of pieces) {
+    for await (const event of events) {
       if (controller.signal.aborted) break;
-      text += piece;
-      if (Date.now() - drawn >= DRAW_EVERY_MS) {
-        drawn = Date.now();
-        patchMessage(chatId, message.id, { text });
+      if ("progress" in event) {
+        setProgress(chatId, event.progress);
+        continue;
       }
+      setProgress(chatId, null);
+      words += event.text;
+      // The old words stay up until it's clear the new ones aren't just repeating them.
+      if (cut && maybeRepeating(cut, words)) continue;
+      text = cut ? join(cut, words) : words;
+      keep(text);
+      timer ??= setTimeout(draw, DRAW_EVERY_MS);
     }
     if (controller.signal.aborted) end = { status: "stopped" };
-    else if (!text.trim()) throw new ReplyError("busy");
+    else if (!words.trim()) throw new ReplyError("busy");
   } catch (error) {
     if (controller.signal.aborted) end = { status: "stopped" };
+    else if (error instanceof ReplyError) end = { status: "error", error: error.problem, retryAt: error.retryAt };
     else {
-      if (!(error instanceof ReplyError)) console.error(error);
-      end = { status: "error", error: error instanceof ReplyError ? error.problem : "failed" };
+      console.error(error);
+      end = { status: "error", error: "failed" };
     }
+  } finally {
+    clearTimeout(timer);
+    setProgress(chatId, null);
+    // Undo can bring a chat back, and restart it, before this one has wound down.
+    if (running.get(chatId) === controller) running.delete(chatId);
   }
-  // Undo can bring a chat back, and restart it, before this one has wound down.
-  if (running.get(chatId) === controller) running.delete(chatId);
-  patchMessage(chatId, message.id, { text, ...end });
-  void save(chatId);
+  if (cut) {
+    const more = withoutEndMark(words);
+    // A finished reply may well end in words it has used before, so only the same ending counts as a repeat.
+    const old = end.status ? cut.text.includes(more.trim()) : cut.text.endsWith(more.trim());
+    if (!old) text = join(cut, more);
+    // Stopped before anything new arrived, so it's still only the first part.
+    else if (end.status === "stopped") end = { status: before.status, error: before.error };
+  }
+  keep(text, end);
+  patchMessage(chatId, messageId, { text, status: end.status, error: end.error, retryAt: end.retryAt });
+  if (!getChat(chatId) || (await save(chatId))) forgetReply(messageId);
+}
+
+function setProgress(chatId: string, state: Progress | null) {
+  const { [chatId]: now, ...others } = useChats.getState().progress;
+  if (now?.state === state || (!now && !state)) return;
+  useChats.setState({ progress: state ? { ...others, [chatId]: { state, since: now?.since ?? Date.now() } } : others });
+}
+
+/* Picking up after a page that closed --------------------------------------- */
+
+/** Held for as long as a reply is being written, so other tabs can tell when its page has gone. */
+const lockOf = (messageId: string) => `almail:reply:${messageId}`;
+const awaited = new Set<string>();
+
+/** Settles a reply if nothing is writing it any more. If something is, waits for that to end. */
+async function recover(chatId: string, messageId: string) {
+  const settled = await navigator.locks.request(lockOf(messageId), { ifAvailable: true }, async (lock) => {
+    if (lock) await settleReply(chatId, messageId);
+    return Boolean(lock);
+  });
+  if (settled || awaited.has(messageId)) return;
+  awaited.add(messageId);
+  void navigator.locks.request(lockOf(messageId), () => {
+    awaited.delete(messageId);
+    return settleReply(chatId, messageId);
+  });
+}
+
+const recoverAll = (chat: Chat) =>
+  Promise.all(chat.messages.filter((message) => message.status === "away").map((message) => recover(chat.id, message.id)));
+
+/** Only called while holding the reply's lock. */
+async function settleReply(chatId: string, messageId: string) {
+  const stored = await catchUp(chatId);
+  const message = stored?.messages.find((other) => other.id === messageId);
+  const kept = keptReply(messageId);
+  // Usually it finished normally, or its chat was deleted.
+  if (!message || !isUnfinished(message)) return forgetReply(messageId);
+  const newer = kept && (kept.continued ?? 0) >= (message.continued ?? 0);
+  patchMessage(chatId, messageId, {
+    text: newer ? kept.text : message.text,
+    status: newer && kept.end ? kept.end.status : "interrupted",
+    error: newer ? kept.end?.error : undefined,
+  });
+  if (await save(chatId)) forgetReply(messageId);
+}
+
+/** Takes in whatever other tabs have saved. */
+async function catchUp(chatId: string) {
+  const stored = await read<Chat>(chatId, db).catch(() => undefined);
+  if (!stored) return;
+  const theirs = settle(upgradeChat(stored), "away");
+  const mine = getChat(chatId);
+  if (mine) write(mergeChats(theirs, mine));
+  return theirs;
 }
 
 /* Organising --------------------------------------------------------------- */
@@ -204,11 +321,15 @@ export function updateChat(id: string, patch: Partial<Pick<Chat, "title" | "pinn
 export function deleteChat(id: string) {
   const chat = getChat(id);
   if (!chat) return;
+  // A reply being written in another tab has its words in the kept copy, which goes with the chat.
+  const messages = chat.messages.map((message) =>
+    message.status === "away" ? { ...message, text: keptReply(message.id)?.text ?? message.text } : message,
+  );
   forget([id]);
   showToast(strings().chatDeleted, {
     label: strings().undo,
     run: () => {
-      write(settle(chat, "stopped"));
+      write(settle({ ...chat, messages }, "interrupted"));
       void save(id);
     },
   });
@@ -258,19 +379,25 @@ function patchMessage(chatId: string, messageId: string, patch: Partial<Message>
   write({ ...chat, messages: chat.messages.map((message) => (message.id === messageId ? { ...message, ...patch } : message)) });
 }
 
+/** Returns false if it couldn't be saved. */
 async function save(id: string) {
   const chat = getChat(id);
-  if (!chat || chat.temporary) return;
+  if (!chat || chat.temporary) return true;
   try {
     const stored = await saveCombined(chat);
-    if (!stored) return drop([id]);
+    if (!stored) {
+      drop([id]);
+      return true;
+    }
     saved.add(id);
     // Pick up anything another tab had added.
     const mine = getChat(id);
     if (mine && stored.messages.length > mine.messages.length) write(mergeChats(settle(stored, "away"), mine));
     otherTabs.postMessage({ saved: id } satisfies News);
+    return true;
   } catch {
     showToast(strings().cantSave);
+    return false;
   }
 }
 
@@ -305,15 +432,12 @@ otherTabs.onmessage = async ({ data }: MessageEvent<News>) => {
   saved.add(theirs.id);
   const mine = getChat(theirs.id);
   const incoming = settle(theirs, "away");
-  write(mine ? { ...mergeChats(incoming, mine), title: theirs.title, pinned: theirs.pinned } : incoming);
+  const chat = mine ? { ...mergeChats(incoming, mine), title: theirs.title, pinned: theirs.pinned } : incoming;
+  write(chat);
+  void recoverAll(chat);
 };
 
 /** No reply in a stored copy is being written by this tab. */
-function settle(chat: Chat, status: "stopped" | "away"): Chat {
-  return {
-    ...chat,
-    messages: chat.messages.map((message) =>
-      message.status === "streaming" || message.status === "away" ? { ...message, status } : message,
-    ),
-  };
+function settle(chat: Chat, status: "interrupted" | "away"): Chat {
+  return { ...chat, messages: chat.messages.map((message) => (isUnfinished(message) ? { ...message, status } : message)) };
 }

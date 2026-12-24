@@ -22,6 +22,22 @@
 .markdown math[display="block"] { padding: 0.25rem 0; overflow-x: auto; overflow-y: hidden; }
 
 .table-scroll { overflow-x: auto; }
+/* Fades whichever side has more to scroll to. */
+@property --cut-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --cut-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes cut-start { to { --cut-start: 2.5rem; } }
+@keyframes cut-end { from { --cut-end: 2.5rem; } }
+@supports (animation-timeline: scroll()) {
+  .table-scroll {
+    --to: right;
+    mask-image: linear-gradient(to var(--to), transparent, #000 var(--cut-start), #000 calc(100% - var(--cut-end)), transparent);
+    /* It follows scrolling, not time, so it stays on for people who ask for less motion. */
+    animation: cut-start linear both, cut-end linear both !important;
+    animation-timeline: scroll(self inline), scroll(self inline) !important;
+    animation-range: 0 2rem, calc(100% - 2rem) 100% !important;
+  }
+  .markdown[dir="rtl"] .table-scroll { --to: left; }
+}
 .markdown table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; overflow-wrap: normal; }
 .markdown :is(th, td) { padding-block: 0.5rem; padding-inline: 0 1rem; border-bottom: 1px solid var(--line); text-align: start; }
 .markdown :is(th, td):last-child { padding-inline-end: 0; }

@@ -1,5 +1,6 @@
 /** Small, pure helpers for lists of conversations. */
 import { allText, text } from "../i18n";
+import { currentLanguage } from "../store/settings";
 import { currentPath } from "./tree";
 import type { Chat } from "./types";
 
@@ -9,11 +10,42 @@ export function titleFrom(message: string, fileName?: string) {
   // "Explain in simple terms: gravity" is better called "gravity".
   const starter = allText.flatMap((language) => language.starters).find(({ text }) => message.startsWith(text.trimEnd()));
   const subject = (starter && message.slice(starter.text.trimEnd().length).trim()) || message.trim();
-  const line = subject.split("\n")[0]!.trim() || fileName || text().newChat;
-  if (line.length <= TITLE_LENGTH) return line;
-  const cut = line.slice(0, TITLE_LENGTH);
-  return `${cut.slice(0, cut.lastIndexOf(" ") > 20 ? cut.lastIndexOf(" ") : TITLE_LENGTH)}…`;
+  const lines = subject.split("\n").map((line) => line.trim());
+  // "Hi", then the question on the next line.
+  const line = lines.find((line) => line.replace(OPENING, "")) ?? lines[0]!;
+  const rest = line.replace(OPENING, "").replace(/\s*[?؟]+$/, "");
+  // One word on its own says less than the whole question.
+  return shorten(/\S\s+\S/.test(rest) ? capitalise(rest) : line) || fileName || text().newChat;
 }
+
+/** Leaves names like iPhone alone. */
+const capitalise = (words: string) => (/^\p{Ll}\p{Lu}/u.test(words) ? words : words[0]!.toUpperCase() + words.slice(1));
+
+/**
+ * Many questions start with the same words. In a narrow list, "What is the
+ * difference between…" says nothing about which chat it is.
+ */
+const OPENING =
+  /^(?:(?:(?:hi|hello|hey|مرحبا|السلام عليكم(?: ورحمة الله(?: وبركاته)?)?)\s*(?:[,،!.:]+|$)|(?:please|(?:can|could|would) you|how (?:do|can|should) i|i (?:want|need)(?: you)? to|(?:what(?:['’]s| is) )?the difference between|من فضلك|لو سمحت|هل يمكنك|أريد أن|كيف يمكنني|(?:ما (?:هو |هي )?)?الفرق بين)(?=[\s,،!.:]))[\s,،!.:]*)+/i;
+
+function shorten(line: string) {
+  if (line.length <= TITLE_LENGTH) return line;
+  // Spread out, because cutting by position can split an emoji.
+  const cut = [...line].slice(0, TITLE_LENGTH).join("");
+  const space = cut.lastIndexOf(" ");
+  return `${cut.slice(0, space > 20 ? space : undefined).trimEnd()}…`;
+}
+
+const locale = () => `${currentLanguage()}-u-nu-latn`;
+
+/** "25 seconds", or "1 minute 5 seconds". */
+export function duration(seconds: number) {
+  const unit = (value: number, unit: string) => new Intl.NumberFormat(locale(), { style: "unit", unit, unitDisplay: "long" }).format(value);
+  const minutes = Math.floor(seconds / 60);
+  return [minutes ? unit(minutes, "minute") : "", seconds % 60 || !minutes ? unit(seconds % 60, "second") : ""].filter(Boolean).join(currentLanguage() === "ar" ? " و" : " ");
+}
+
+export const timeOfDay = (time: number) => new Date(time).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" });
 
 export interface Match {
   messageId?: string;

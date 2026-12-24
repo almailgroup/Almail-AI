@@ -12,7 +12,8 @@ const START = "start";
 export function versionsOf(chat: Chat, message: Message) {
   const all = chat.messages.filter((other) => other.parentId === message.parentId && other.role === message.role);
   // A failed try with nothing in it isn't worth going back to.
-  return all.filter((other) => other === message || other.text || other.files?.length || other.status !== "error");
+  const failed = (other: Message) => other.status === "error" || other.status === "interrupted";
+  return all.filter((other) => other === message || other.text || other.files?.length || !failed(other));
 }
 
 export function currentPath(chat: Chat): Message[] {
@@ -32,6 +33,18 @@ export function currentPath(chat: Chat): Message[] {
     key = next.id;
   }
 }
+
+/** Everything that leads to a message, oldest first, without the message itself. */
+export function pathBefore(chat: Chat, id: string): Message[] {
+  const byId = new Map(chat.messages.map((message) => [message.id, message]));
+  const path = new Set<Message>();
+  for (let at = byId.get(byId.get(id)?.parentId ?? ""); at && !path.has(at); at = byId.get(at.parentId ?? "")) path.add(at);
+  return [...path].reverse();
+}
+
+/** Whether a reply that was cut short can be picked up again. */
+export const canContinue = ({ text, status, error }: Message) =>
+  Boolean(text) && (status === "interrupted" || (status === "error" && error !== "blocked" && error !== "too_large"));
 
 /** Adds a message and shows it. */
 export function addMessage(chat: Chat, message: Message): Chat {
@@ -54,6 +67,8 @@ export function showMessage(chat: Chat, id: string): Chat {
   return { ...chat, picked };
 }
 
+export const isUnfinished = (message: Message) => message.status === "streaming" || message.status === "away";
+
 /** Combines two copies of a chat, from two tabs or from a backup. Keeps every message. */
 export function mergeChats(theirs: Chat, mine: Chat): Chat {
   const messages = new Map(theirs.messages.map((message) => [message.id, message]));
@@ -70,9 +85,12 @@ export function mergeChats(theirs: Chat, mine: Chat): Chat {
 }
 
 function better(theirs: Message, mine: Message) {
-  const unfinished = (message: Message) => message.status === "streaming" || message.status === "away";
-  if (mine.status === "streaming" || unfinished(theirs)) return mine;
-  if (unfinished(mine)) return theirs;
+  // A reply that has been carried on is newer than one that hasn't.
+  const [a, b] = [theirs.continued ?? 0, mine.continued ?? 0];
+  if (a !== b) return a > b ? theirs : mine;
+  if (mine.status === "streaming" || isUnfinished(theirs)) return mine;
+  if (isUnfinished(mine)) return theirs;
+  if ((theirs.status === "interrupted") !== (mine.status === "interrupted")) return theirs.status === "interrupted" ? mine : theirs;
   return theirs.text.length > mine.text.length ? theirs : mine;
 }
 

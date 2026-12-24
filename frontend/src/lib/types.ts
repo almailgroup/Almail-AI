@@ -1,9 +1,11 @@
 export type Role = "user" | "assistant";
 export type Tool = "think";
+/** What the AI is doing before it writes. */
+export type Progress = "waiting" | "thinking" | "calculating";
 
 /** What went wrong with a reply. The words for each are in src/i18n. */
 export type ReplyProblem =
-  | "offline" | "limit" | "quota" | "busy" | "blocked" | "too_large" | "setup" | "cut" | "failed";
+  | "offline" | "limit" | "daily" | "quota" | "busy" | "slow" | "blocked" | "too_large" | "setup" | "cut" | "failed";
 
 export interface Attachment {
   id: string;
@@ -26,10 +28,14 @@ export interface Message {
   tools?: Tool[];
   /**
    * Assistant messages only. Missing means finished. "away" means another tab
-   * is writing this reply.
+   * is writing this reply, and "interrupted" that its page closed first.
    */
-  status?: "streaming" | "away" | "stopped" | "error";
+  status?: "streaming" | "away" | "interrupted" | "stopped" | "error";
   error?: ReplyProblem;
+  /** When a limit that refused this message ends. */
+  retryAt?: number;
+  /** How many times a reply that was cut short has been carried on. */
+  continued?: number;
 }
 
 export interface Chat {

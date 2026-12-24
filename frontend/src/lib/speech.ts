@@ -21,6 +21,8 @@ const RecognitionClass = ((window as any).SpeechRecognition ?? (window as any).w
 
 export const canDictate = Boolean(RecognitionClass);
 export const canSpeak = "speechSynthesis" in window;
+// Browsers load their voices only once somebody asks, and that takes a moment.
+if (canSpeak) speechSynthesis.getVoices();
 
 /* Languages ---------------------------------------------------------------- */
 
@@ -103,7 +105,10 @@ export function speak(markdown: string, onEnd: () => void) {
     utterance.lang = voice?.lang ?? regional(language);
     if (voice) utterance.voice = voice;
     if (index === lines.length - 1) utterance.onend = onEnd;
-    utterance.onerror = onEnd;
+    utterance.onerror = ({ error }) => {
+      if (/unavailable/.test(error)) showToast(text().noVoice);
+      onEnd();
+    };
     speechSynthesis.speak(utterance);
   });
   return lines.length > 0;

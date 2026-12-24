@@ -24,10 +24,15 @@ const components: Components = {
   ),
 };
 
+const CODE_AND_MATH = /```[^]*?(?:```|$)|`[^`\n]*`|\\\([^]*?\\\)|\\\[[^]*?\\\]|\$\$[^]*?\$\$/g;
+
+/** The first letter outside code and math decides. */
+const directionOf = (text: string) => (/^\P{L}*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text.replace(CODE_AND_MATH, "")) ? "rtl" : "ltr");
+
 /** Renders a reply. Raw HTML in the text is shown as text, never run. */
 export default memo(function Markdown({ text }: { text: string }) {
   return (
-    <div className="markdown" dir="auto">
+    <div className="markdown" dir={directionOf(text)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: false }]]}
         rehypePlugins={[[rehypeKatex, { output: "mathml" }], [rehypeHighlight, { detect: false }]]}

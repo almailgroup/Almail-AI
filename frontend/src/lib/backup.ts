@@ -28,7 +28,10 @@ function readChat(chat: any): Chat {
 }
 
 function readMessage(message: any): Message {
-  const unfinished = ["streaming", "away", "stopped"].includes(message.status);
+  const status =
+    message.status === "error" || message.status === "stopped" ? message.status
+    : ["streaming", "away", "interrupted"].includes(message.status) ? "interrupted"
+    : undefined;
   return {
     id: String(message.id),
     parentId: message.parentId == null ? null : String(message.parentId),
@@ -37,7 +40,9 @@ function readMessage(message: any): Message {
     at: Number(message.at) || 0,
     files: Array.isArray(message.files) ? message.files.filter(isSafe) : [],
     tools: TOOLS.filter((tool) => Array.isArray(message.tools) && message.tools.includes(tool)),
-    ...(unfinished ? { status: "stopped" } : message.status === "error" ? { status: "error", error: String(message.error) as ReplyProblem } : {}),
+    ...(status ? { status } : {}),
+    ...(status === "error" ? { error: String(message.error) as ReplyProblem } : {}),
+    ...(message.continued > 0 ? { continued: Number(message.continued) } : {}),
   };
 }
 

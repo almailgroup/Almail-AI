@@ -1,12 +1,15 @@
 import { Check, ChevronLeft, ChevronRight, Copy, Pencil, RotateCcw, Square, Volume2 } from "lucide-react";
 import { lazy, memo, Suspense, useEffect, useRef, useState } from "react";
 import { useText } from "../i18n";
+import { duration, timeOfDay } from "../lib/chats";
 import { toHtml, toPlain } from "../lib/copy";
 import { canSpeak, speak } from "../lib/speech";
 import { TOOL_ICONS } from "../lib/tools";
+import { canContinue } from "../lib/tree";
 import type { Message } from "../lib/types";
 import { useCopy } from "../lib/useCopy";
-import { editMessage, retryReply, switchVersion } from "../store/chats";
+import { useNow } from "../lib/useNow";
+import { continueReply, editMessage, retryReply, switchVersion, useChats } from "../store/chats";
 import { FileList } from "./FileList";
 
 // Highlighting and math are heavy, so they load after the app is on screen.
@@ -110,7 +113,11 @@ function Reply(props: MessageRowProps) {
   const ref = useRef<HTMLElement>(null);
   const [copied, copy] = useCopy();
   const streaming = message.status === "streaming";
+  const resumable = last && canContinue(message);
+  // The error box has its own button, unless that one says Continue.
+  const boxRetries = message.status === "error" && !resumable;
   const retry = () => retryReply(chatId, message.id);
+  const resume = () => void continueReply(chatId, message.id);
   const copyReply = () => {
     const shown = ref.current!.querySelector(".markdown")!;
     void copy(toPlain(shown), toHtml(shown));
@@ -123,21 +130,24 @@ function Reply(props: MessageRowProps) {
           <Markdown text={message.text} />
         </Suspense>
       ) : null}
-      {streaming && !message.text ? <p className="waiting">{t.thinking}</p> : null}
+      {streaming ? <Waiting chatId={chatId} longer={message.tools?.includes("think")} /> : null}
       {message.status === "stopped" ? <p className="stopped">{t.stopped}</p> : null}
+      {message.status === "interrupted" ? (
+        <div className="error" data-mild>
+          <p>{t.interrupted}</p>
+          {!busy ? <button className="button" onClick={resumable ? resume : retry}>{resumable ? t.continue : t.tryAgain}</button> : null}
+        </div>
+      ) : null}
       {message.status === "away" ? <p className="stopped">{t.away}</p> : null}
       {message.status === "error" ? (
-        <div className="error" role="alert">
-          <p>{t.problems[message.error ?? "failed"] ?? t.problems.failed}</p>
-          {!busy ? <button className="button" onClick={retry}>{t.tryAgain}</button> : null}
-        </div>
+        <Problem message={message} button={busy ? undefined : resumable ? t.continue : t.tryAgain} onClick={resumable ? resume : retry} />
       ) : null}
       {!streaming ? (
         <div className="actions" data-versions={props.versions > 1 || undefined}>
           <Versions {...props} />
           {message.text ? <CopyButton copied={copied} onClick={copyReply} /> : null}
           {message.text && canSpeak ? <ReadAloudButton text={message.text} /> : null}
-          {!busy && message.status !== "error" ? (
+          {!busy && !boxRetries && !(message.status === "interrupted" && !resumable) ? (
             <button className="icon-button small" onClick={retry} aria-label={t.tryAgain} title={t.tryAgain}>
               <RotateCcw />
             </button>
@@ -145,6 +155,41 @@ function Reply(props: MessageRowProps) {
         </div>
       ) : null}
     </article>
+  );
+}
+
+/** Shown until the next words arrive. After a few seconds it counts, so a long wait doesn't look stuck. */
+function Waiting({ chatId, longer }: { chatId: string; longer?: boolean }) {
+  const t = useText();
+  const progress = useChats((state) => state.progress[chatId]);
+  const now = useNow(Boolean(progress));
+  if (!progress) return null;
+  const seconds = Math.floor((now - progress.since) / 1000);
+  const label = longer && progress.state !== "calculating" ? t.thinkingLonger : t.progress[progress.state] ?? t.progress.waiting;
+  return (
+    <p className="waiting">
+      <span>{label}</span>
+      {seconds >= 5 ? <span aria-hidden="true"> · {duration(seconds)}</span> : null}
+    </p>
+  );
+}
+
+function Problem({ message, button, onClick }: { message: Message; button?: string; onClick: () => void }) {
+  const t = useText();
+  const { error = "failed", retryAt = 0 } = message;
+  const now = useNow(retryAt > Date.now());
+  const left = Math.ceil((retryAt - now) / 1000);
+  const isLimit = error === "limit" || error === "daily" || error === "quota";
+  const when = left > 90 ? t.tryAgainAt(timeOfDay(retryAt), new Date(retryAt).getDate() !== new Date(now).getDate()) : left > 0 ? t.tryAgainIn(duration(left)) : retryAt ? "" : t.tryAgainLater;
+  return (
+    <div className="error">
+      {/* Only the first part is read out, or it would be read again every second. */}
+      <p>
+        <span role="alert">{t.problems[error] ?? t.problems.failed}</span>
+        {isLimit && when ? <span> {when}</span> : null}
+      </p>
+      {button ? <button className="button" disabled={left > 0} onClick={onClick}>{button}</button> : null}
+    </div>
   );
 }
 

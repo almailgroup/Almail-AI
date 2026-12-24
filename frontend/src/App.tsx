@@ -29,7 +29,7 @@ export function App() {
   const sidebarOpen = phone ? drawerOpen : pinnedOpen;
   const setSidebarOpen = (open: boolean) => (phone ? setDrawerOpen(open) : setSettings({ sidebarOpen: open }));
 
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<"top" | "privacy" | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -76,7 +76,7 @@ export function App() {
         onPick={closeDrawer}
         onSettings={() => {
           closeDrawer();
-          setSettingsOpen(true);
+          setSettingsOpen("top");
         }}
       />
       <div className="scrim" onClick={closeDrawer} />
@@ -89,20 +89,19 @@ export function App() {
               <PanelLeft className="flips" />
             </button>
           ) : null}
-          <h1 className="topbar-title" dir="auto">{title}</h1>
+          <h1 className="topbar-title"><span dir="auto">{title}</span></h1>
           {activeId && temporary ? (
             <span className="temporary" title={t.temporaryHint}><MessageCircleDashed />{t.temporary}</span>
           ) : null}
           {!activeId ? (
             <button
-              className="icon-button"
+              className="icon-button temporary-switch"
               data-on={temporary || undefined}
               aria-pressed={temporary}
               onClick={() => setTemporary(!temporary)}
-              aria-label={t.temporary}
-              title={t.temporary}
             >
               <MessageCircleDashed />
+              {t.temporary}
             </button>
           ) : null}
           {(!sidebarOpen || phone) && activeId ? (
@@ -111,11 +110,11 @@ export function App() {
             </button>
           ) : null}
         </header>
-        {ready ? <ChatView key={activeId ?? "new"} chatId={activeId} /> : null}
+        {ready ? <ChatView key={activeId ?? "new"} chatId={activeId} onPrivacy={() => setSettingsOpen("privacy")} /> : null}
       </main>
 
-      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <Toast />
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(null)} />
+      {settingsOpen ? null : <Toast />}
     </div>
   );
 }

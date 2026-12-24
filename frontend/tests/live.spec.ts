@@ -1,4 +1,4 @@
-import { ask, expect, live, openSettings, openSidebar, replies, say, send, test } from "./helpers";
+import { ask, expect, live, openSettings, openSidebar, pdf, replies, say, send, test } from "./helpers";
 
 test("talks to the Worker once it's installed", async ({ page, worker }) => {
   let body: any;
@@ -32,10 +32,15 @@ test("explains each problem, and keeps what arrived before a reply was cut off",
   await page.goto("/");
   await send(page, "Hi");
   const problem = page.getByRole("alert");
-  for (const words of ["sent a lot of messages", "Check your connection", "reached its limit", "cut off before the end"]) {
+  for (const words of ["sending messages very quickly", "Check your connection", "reached its limit", "cut off before the end"]) {
     await expect(problem).toContainText(words);
     if (words.startsWith("cut")) await expect(replies(page)).toContainText("Half a");
-    await problem.getByRole("button", { name: "Try again" }).click();
+    const box = page.locator(".error");
+    if (!words.startsWith("cut")) await box.getByRole("button", { name: "Try again" }).click();
+    else {
+      await expect(box.getByRole("button", { name: "Continue" })).toBeVisible();
+      await page.locator(".actions").getByRole("button", { name: "Try again" }).click();
+    }
   }
   await expect(replies(page)).toContainText("All good");
   // Empty failures aren't kept as versions. The half reply is.
@@ -57,7 +62,7 @@ test("names older attachments instead of sending them forever", async ({ page, w
   });
   await page.goto("/");
   for (const name of ["one.pdf", "two.pdf"]) {
-    await page.locator('.composer input[type="file"]').setInputFiles({ name, mimeType: "application/pdf", buffer: Buffer.alloc(5 * 1024 * 1024) });
+    await page.locator('.composer input[type="file"]').setInputFiles({ name, mimeType: "application/pdf", buffer: pdf(5 * 1024 * 1024) });
     await expect(page.locator(".composer .file")).toHaveCount(1);
     await ask(page, `Read ${name}`);
   }
@@ -71,5 +76,5 @@ test("a chat is named after its subject, not the starter", async ({ page, worker
   await page.goto("/");
   await ask(page, "Explain in simple terms: how rockets steer");
   await openSidebar(page);
-  await expect(page.locator(".chat-link")).toHaveText("how rockets steer");
+  await expect(page.locator(".chat-link")).toHaveText("How rockets steer");
 });

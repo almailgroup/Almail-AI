@@ -9,7 +9,7 @@ import { NEW_CHAT } from "../store/drafts";
 import { Composer, type ComposerHandle } from "./Composer";
 import { loadMarkdown, MessageRow } from "./MessageRow";
 
-export function ChatView({ chatId }: { chatId: string | null }) {
+export function ChatView({ chatId, onPrivacy }: { chatId: string | null; onPrivacy: () => void }) {
   const t = useText();
   const live = useConnection((state) => state.live);
   const chat = useChats((state) => (chatId ? state.chats[chatId] : undefined));
@@ -63,7 +63,13 @@ export function ChatView({ chatId }: { chatId: string | null }) {
       onStop={() => chatId && stopReply(chatId)}
     />
   );
-  const note = <p className="note">{live ? t.noteLive : t.notePreview}</p>;
+  const note = (
+    <p className="note">
+      <span>
+        {live ? t.noteLive : t.notePreview} <button onClick={onPrivacy}>{t.notePrivacy}</button>
+      </span>
+    </p>
+  );
 
   if (!chat) {
     return (

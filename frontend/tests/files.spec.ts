@@ -1,4 +1,5 @@
-import { ask, bubbles, edit, expect, finished, live, openSidebar, replies, say, test } from "./helpers";
+import { strToU8, zipSync } from "fflate";
+import { ask, bubbles, edit, expect, finished, live, openSidebar, pdf, replies, say, test } from "./helpers";
 
 const fixture = (name: string) => `tests/fixtures/${name}`;
 
@@ -33,7 +34,7 @@ test("explains files it can't read", async ({ page }) => {
   await expect(page.getByText("broken.docx couldn't be read")).toBeVisible();
   await picker.setInputFiles({ name: "huge.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(9 * 1024 * 1024) });
   await expect(page.getByText("huge.pdf is too big")).toBeVisible();
-  await picker.setInputFiles(["a", "b"].map((name) => ({ name: `${name}.pdf`, mimeType: "application/pdf", buffer: Buffer.alloc(5 * 1024 * 1024) })));
+  await picker.setInputFiles(["a", "b"].map((name) => ({ name: `${name}.pdf`, mimeType: "application/pdf", buffer: pdf(5 * 1024 * 1024) })));
   await expect(page.getByText("8 MB in all")).toBeVisible();
   await expect(page.locator(".file")).toHaveCount(1);
 });
@@ -90,4 +91,16 @@ test("search shows the match, jumps to it and marks it, even in an old version",
   await expect(page.getByText("The pelican landed.").last()).toBeInViewport();
   await expect(replies(page)).toHaveCount(3);
   await expect.poll(() => page.evaluate(() => (CSS as any).highlights.get("found")?.size)).toBe(1);
+});
+
+test("says when a file's pictures were left out", async ({ page }) => {
+  const parts = {
+    "word/document.xml": strToU8('<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Sales went up.</w:t></w:r></w:p></w:body></w:document>'),
+    "word/media/image1.png": strToU8("picture"),
+  };
+  await page.goto("/");
+  await page.locator('.composer input[type="file"]').setInputFiles({ name: "report.docx", mimeType: "", buffer: Buffer.from(zipSync(parts)) });
+  await page.getByRole("button", { name: "Open report.docx" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sales went up.");
+  await expect(page.getByRole("dialog")).toContainText("pictures or charts, which weren't attached");
 });

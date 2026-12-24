@@ -30,6 +30,7 @@ export async function readFile(file: File): Promise<Attachment> {
   };
 
   if (file.type === "application/pdf" || /\.pdf$/i.test(name)) {
+    if (!isPdf(await file.arrayBuffer())) throw new Error(say.damaged(name));
     return { ...base, type: "application/pdf", kind: "pdf", data: await toDataUrl(file, "application/pdf") };
   }
   if (OFFICE.test(name)) {
@@ -57,6 +58,12 @@ export async function readFile(file: File): Promise<Attachment> {
     }
   }
   throw new Error(say.unsupported(name));
+}
+
+/** A whole PDF ends by saying where its index is. One that was cut short doesn't, or says 0. */
+function isPdf(bytes: ArrayBuffer) {
+  const raw = new TextDecoder("latin1").decode(bytes);
+  return raw.slice(0, 1029).includes("%PDF-") && /startxref\s+[1-9]/.test(raw);
 }
 
 /** Phone photos are far larger than a model needs, so big ones are scaled down. */
