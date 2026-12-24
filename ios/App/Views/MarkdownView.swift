@@ -1,0 +1,192 @@
+import SwiftUI
+
+/// A reply, laid out as headings, lists, tables, code and math.
+struct MarkdownView: View {
+    var markdown: String
+
+    var body: some View {
+        BlocksView(blocks: Markdown.blocks(markdown))
+            .textSelection(.enabled)
+    }
+}
+
+private struct BlocksView: View {
+    var blocks: [MarkdownBlock]
+    var spacing: CGFloat = 13
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { BlockView(block: $0.element) }
+        }
+    }
+}
+
+private struct BlockView: View {
+    var block: MarkdownBlock
+
+    var body: some View {
+        switch block {
+        case .heading(let level, let text):
+            Text(InlineText.styled(text))
+                .font([.title2, .title3, .headline][min(level, 3) - 1].weight(.semibold))
+                .padding(.top, 4)
+                .accessibilityAddTraits(.isHeader)
+        case .paragraph(let text):
+            Text(InlineText.styled(text)).lineSpacing(3)
+        case .code(let language, let text):
+            CodeView(language: language, text: text)
+        case .math(let tex):
+            ScrollView(.horizontal) {
+                Text(InlineText.math(tex, size: .title3)).lineSpacing(6).padding(.vertical, 4).fixedSize()
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .environment(\.layoutDirection, .leftToRight)
+        case .list(let items):
+            ListView(items: items)
+        case .quote(let blocks):
+            HStack(spacing: 12) {
+                Capsule().fill(.tertiary).frame(width: 3)
+                BlocksView(blocks: blocks).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        case .table(let table):
+            TableView(table: table)
+        case .rule:
+            Divider()
+        }
+    }
+}
+
+private struct ListView: View {
+    var items: [MarkdownItem]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    marker(item.marker)
+                    BlocksView(blocks: item.blocks, spacing: 7)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func marker(_ marker: MarkdownItem.Marker) -> some View {
+        switch marker {
+        case .bullet: Text(verbatim: "•").foregroundStyle(.secondary).accessibilityHidden(true)
+        case .number(let number): Text(verbatim: "\(number.formatted(.number.grouping(.never))).").monospacedDigit().foregroundStyle(.secondary)
+        case .task(let done): Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(.secondary).accessibilityLabel(done ? "Done" : "Not done")
+        }
+    }
+}
+
+private struct CodeView: View {
+    var language: String
+    var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(verbatim: language).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                CopyButton(text: text).font(.caption).foregroundStyle(.secondary).buttonStyle(.plain)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 4)
+            .frame(minHeight: 40)
+            ScrollView(.horizontal) {
+                Text(verbatim: text).font(.callout.monospaced()).padding([.horizontal, .bottom], 14).fixedSize()
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+        .background(.fill.quaternary, in: .rect(cornerRadius: 16))
+        .clipShape(.rect(cornerRadius: 16))
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+private struct TableView: View {
+    var table: MarkdownTable
+    @State private var isCutOff = false
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+                row(table.header, isHeader: true)
+                ForEach(Array(table.rows.enumerated()), id: \.offset) { _, cells in
+                    Divider().gridCellUnsizedAxes(.horizontal)
+                    row(cells, isHeader: false)
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .scrollIndicatorsFlash(onAppear: true)
+        // A fading edge shows that there's more to the side.
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentSize.width - geometry.visibleRect.maxX > 4
+        } action: { isCutOff = $1 }
+        .mask {
+            HStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, isCutOff ? .clear : .black], startPoint: .leading, endPoint: .trailing).frame(width: 32)
+            }
+        }
+        .background(.fill.quaternary, in: .rect(cornerRadius: 16))
+    }
+
+    private func row(_ cells: [String], isHeader: Bool) -> some View {
+        GridRow {
+            ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
+                Text(InlineText.styled(cell))
+                    .font(isHeader ? .subheadline.weight(.semibold) : .subheadline)
+                    .frame(maxWidth: 240, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .gridColumnAlignment([.leading: .leading, .center: .center, .trailing: .trailing][table.alignments[index]] ?? .leading)
+            }
+        }
+    }
+}
+
+/// Bold, links, code and math inside a sentence.
+enum InlineText {
+    static func styled(_ markdown: String) -> AttributedString {
+        // Math is set aside while the rest is read, because bold may run across it.
+        var math: [String] = []
+        let text = InlineMath.pieces(markdown).map { piece -> String in
+            switch piece {
+            case .text(let text): return text
+            case .math(let tex):
+                math.append(tex)
+                return String(placeholder(math.count - 1))
+            }
+        }
+        .joined()
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
+        var result = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        for run in result.runs {
+            if run.inlinePresentationIntent?.contains(.code) == true { result[run.range].backgroundColor = Color.primary.opacity(0.09) }
+            if run.link != nil { result[run.range].foregroundColor = .highlight }
+        }
+        for (index, tex) in math.enumerated().reversed() {
+            if let range = result.range(of: String(placeholder(index))) { result.replaceSubrange(range, with: self.math(tex, size: .body)) }
+        }
+        return result
+    }
+
+    static func math(_ tex: String, size: Font.TextStyle) -> AttributedString {
+        ReadableMath.runs(tex).reduce(into: AttributedString()) { result, run in
+            var part = AttributedString(run.text)
+            part.font = .system(run.level == 0 ? size : .caption, design: .serif)
+            if run.level != 0 { part.baselineOffset = CGFloat(run.level) * (run.level > 0 ? 7 : 4) }
+            result += part
+        }
+    }
+
+    /// Characters set aside for private use, which text never contains.
+    private static func placeholder(_ index: Int) -> Character {
+        Character(UnicodeScalar(UInt32(0xF0000 + index)) ?? " ")
+    }
+}

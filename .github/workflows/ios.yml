@@ -13,17 +13,26 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    working-directory: ios
+
 jobs:
   test:
-    # A standard runner, free for public repositories.
-    runs-on: xcode-27
-    timeout-minutes: 45
+    name: Test on ${{ matrix.ios }}
+    # Standard runners, which are free for public repositories.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The newest iOS, and the oldest one the app supports.
+          - { ios: iOS 27, runner: xcode-27, xcode: "27.2", device: "iPhone 18 Pro", version: "27.2" }
+          - { ios: iOS 26, runner: macos-26, xcode: "26.6", device: "iPhone 17", version: "26.5" }
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-      DEVICE: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2
-    defaults:
-      run:
-        working-directory: ios
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+      DESTINATION: platform=iOS Simulator,name=${{ matrix.device }},OS=${{ matrix.version }}
     steps:
       - uses: actions/checkout@v5
       - name: Create the Xcode project
@@ -33,21 +42,23 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          xcodebuild build-for-testing -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DEVICE" \
+          xcodebuild build-for-testing -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DESTINATION" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tee build.log | xcbeautify --renderer github-actions
       - name: Test
         run: |
           set -o pipefail
-          xcodebuild test-without-building -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DEVICE" \
+          xcodebuild test-without-building -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DESTINATION" \
             -derivedDataPath build -resultBundlePath result.xcresult | tee test.log | xcbeautify --renderer github-actions
       - name: Collect the screenshots
         if: ${{ !cancelled() }}
         run: |
-          [ -d result.xcresult ] && xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots || true
+          if [ -d result.xcresult ]; then
+            xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots
+          fi
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: screenshots
+          name: Screenshots, ${{ matrix.ios }}
           path: |
             ios/screenshots
             ios/*.log

@@ -1,5 +1,6 @@
 # Made by XcodeGen from project.yml.
 *.xcodeproj
+Generated/
 build/
 screenshots/
 *.xcresult
