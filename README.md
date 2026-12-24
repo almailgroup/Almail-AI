@@ -1,114 +1,73 @@
 # Almail AI
 
-An AI chatbot — Next.js 15 / React 19 / TypeScript, with Firebase (Auth +
-Firestore + Storage) and Google's Gemini, reached through a Cloudflare Worker
-proxy. Live at **https://almailgroup.github.io/Almail-AI/**.
+A simple AI chatbot. Live at **https://almailgroup.github.io/Almail-AI/**.
 
-![Almail AI](legacy/assets/images/AlmailAIWhite.png)
+> **Status:** the front end is finished. The backend hasn't been built yet, so
+> replies on the site are samples, and the page says so.
 
-The source lives in [`web/`](web/README.md). What sits at the repository root is
-its **built output** — GitHub Pages serves the branch root, so the export has to
-be committed there. Do not edit the root `index.html`, `_next/` or the icons by
-hand; they are generated. Change `web/src/**`, then:
-
-```bash
-./scripts/deploy.sh      # typecheck, build, lay the export at the root
-git add -A && git commit && git push
-```
-
-## Layout
+## What's in here
 
 ```
-web/                     # the application — edit here
+frontend/          The app. All editing happens here.
   src/
-    app/                 layout, page, globals.css, theme sync
-    lib/                 firebase.ts, models.ts, types.ts, utils.ts
-    hooks/               use-auth, use-threads, use-messages, use-auto-scroll
-    store/               ui-store.ts  (Zustand; preferences persist, panels don't)
-    chat/                worker-transport.ts  (Worker SSE → AI SDK chunks)
-    components/          chat-view, chat-message, chat-input, sidebar,
-                         markdown-viewer, model-selector, artifact-panel,
-                         auth-gate, ui/ (Radix + cva primitives)
-    testing/             in-memory Firebase, aliased in only when E2E_STUB=1
-  e2e/                   Playwright suite — see web/e2e/README.md
-  public/                manifest + icons
+    api/           Where the backend plugs in
+    components/    What you see on screen
+    store/         Chats, settings and toasts
+    lib/           Small helpers: files, speech, math, search
+    styles/        Colours, layout, chat and reply styling
+  public/          Icons and the install manifest
+  scripts/         Copies the build to the repository root
+  tests/           Browser tests, run on desktop and phone sizes
 
-scripts/deploy.sh        # build web/ and lay the export at the root
-cloudflare-worker/       # the Gemini proxy, which holds the real API key
-legacy/                  # the previous vanilla build, still served
-index.html _next/ …      # generated — the deployed export
+index.html         Built site, served by GitHub Pages. Don't edit by hand.
+assets/            Built site, served by GitHub Pages. Don't edit by hand.
 ```
 
-## What it does
+GitHub Pages serves the root of `main`, which is why the built files sit there.
 
-- Streaming replies with **Stop**, regenerate, copy, edit-and-resubmit, delete.
-- A conversation sidebar: create, rename, pin, search, delete, grouped by day.
-  History is per-user in Firestore, so it follows you across devices.
-- Email/password or guest sign-in. Nothing reads data before Firebase has said
-  who you are, so a Firestore listener can never attach without a `uid`.
-- Markdown with tables, syntax-highlighted code and LaTeX. Code blocks open in
-  a side panel; the preview iframe is `sandbox=""`, so nothing in a reply runs.
-- Attachments by click, drag or paste, into Firebase Storage, capped at 10 MB.
-- Dark and light, applied before first paint so a reload never flashes white.
-- Installable (web manifest), and built for a phone as much as a desktop.
+## Working on it
 
-## The legacy app
-
-The previous vanilla HTML/CSS/JS build is kept, working, at
-[`/Almail-AI/legacy/`](https://almailgroup.github.io/Almail-AI/legacy/). It
-reads and writes the same Firestore documents, so the same account shows the
-same history in either one. A few of its features have no equivalent in the new
-client yet — projects, temporary chat, conversation export, voice input and
-read-aloud — which is the reason it is still deployed rather than deleted.
-
-## AI: Gemini via a Cloudflare Worker proxy
-
-Model traffic goes to a small Worker (in
-[`cloudflare-worker/`](cloudflare-worker/README.md)) rather than to Google
-directly. The real Gemini key lives server-side as a Worker secret and is never
-shipped to the browser; the client holds only the Worker's URL and a shared
-secret the Worker checks before forwarding. A static export has no server to
-put a route handler on, which is why the Worker keeps that job.
-
-> The Firebase web config is **not** a secret — it is meant to be public.
-> Access is controlled by your Firestore security rules.
-
-### Firestore rules
-
-Each user owns everything under their own `users/{userId}` document and nothing
-else. The recursive wildcard covers both subcollections — `messages` and
-`chats`.
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-  }
-}
-```
-
-Storage needs the matching rule for attachments:
-
-```
-rules_version = '2';
-service firebase.storage {
-  match /b/{bucket}/o {
-    match /users/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-  }
-}
-```
-
-## Running locally
+You need Node 22 or newer.
 
 ```bash
-cd web
+cd frontend
 npm install
-npm run dev          # http://localhost:3000
-npm run typecheck
-node e2e/chat.e2e.mjs # against a stubbed build — see web/e2e/README.md
+npm run dev        # run it locally, reloads as you edit
+npm test           # run the browser tests
+npm run deploy     # build and copy the site to the repository root
 ```
+
+After `npm run deploy`, commit and push to `main` to publish.
+
+## Features
+
+- Replies appear as they're written, with stop, try again, copy and read aloud
+- Edit a message and get a new answer from that point
+- Images, PDFs and text files by button, drag and drop, or paste
+- Voice typing, in browsers that support it
+- Tools for a message: search the web, think longer, create an image
+- Chats you can search, pin, rename, download and delete, with undo
+- Formatted replies: tables, lists, highlighted code and math
+- Light and dark themes, and instructions that apply to every chat
+- Works on phones and can be installed to the home screen
+
+Shortcuts: `Ctrl/⌘ K` searches chats, `Ctrl/⌘ Shift O` starts a new chat, `Esc`
+stops a reply.
+
+Chats are saved in the visitor's own browser. There are no accounts yet.
+
+## Connecting a backend
+
+Everything goes through one function, `streamReply`, in
+[`frontend/src/api/chat.ts`](frontend/src/api/chat.ts). It receives the
+conversation, the user's instructions, the tools they switched on and a signal
+for Stop, and it returns pieces of Markdown. Replace the preview function with
+one that calls the real service, set `isPreview` to `false`, and the rest of
+the app works as it is.
+
+Two rules for whoever builds it:
+
+- The AI provider's key stays on the server. This repository and everything in
+  the built site are public.
+- The server has to check who is calling and limit how much they can use. A
+  password shipped in the front end protects nothing, since anyone can read it.
