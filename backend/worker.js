@@ -13,16 +13,17 @@ const SETTINGS = {
   /** Sites allowed to use this Worker. The last one is the iPhone app. */
   sites: ["https://almailgroup.github.io", "http://localhost:5173", "app://almail-ai"],
 
-  /** Tried in order. If one is busy or out of free quota, the next one answers. */
-  models: ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"],
+  /** Tried in order. If one is busy, slow or out of free quota, the next one is asked too, and the first to answer wins. */
+  models: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"],
   /** The same, for "Think longer". */
-  thinkingModels: ["gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
-  /** How long a model may stay silent before the next one is tried. Thinking out loud isn't silence. */
-  waitSeconds: 20,
-  thinkingWaitSeconds: 45,
+  thinkingModels: ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-helium"],
+  /** How long a model may stay silent before the next one is asked too. Thinking out loud isn't silence. */
+  patienceSeconds: 8,
   /** How long to look for an answer before giving up. */
   giveUpSeconds: 50,
   thinkingGiveUpSeconds: 240,
+  /** How long a model may pause once it has started. */
+  pauseSeconds: 45,
 
   /** Messages one visitor can send. */
   perMinute: 8,
@@ -34,7 +35,7 @@ const SETTINGS = {
   sitePerDay: 500,
 };
 
-const VERSION = 2;
+const VERSION = 3;
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
 const MAX_BODY_BYTES = 14_000_000;
 const MAX_MESSAGES = 60;
@@ -202,133 +203,190 @@ function buildRequest({ messages, instructions, think }) {
 /** Endings that mean Gemini won't answer. Any other odd ending is worth another try. */
 const BLOCKED = ["SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "ESCALATION", "PUP_LIMITED_DISABLED"];
 /** If every model fails for its own reason, the visitor hears the most useful one. */
-const PROBLEMS = ["slow", "busy", "quota", "setup", "failed"];
+const PROBLEMS = ["blocked", "slow", "busy", "quota", "setup", "failed"];
 
 /** Models to leave alone until a time, because they just failed. */
 const resting = new Map();
-const REST_SECONDS = { quota: 60, slow: 60, busy: 15 };
 
 /** Yields {type:"text"} and {type:"status"} events, then {type:"done"} or {type:"error"}. */
 async function* answer({ think, calculates, toBody }, key, stopped) {
   const all = think ? SETTINGS.thinkingModels : SETTINGS.models;
   const awake = all.filter((model) => !(resting.get(model) > Date.now()));
   // If every model is resting, try them anyway.
-  const models = awake.length ? awake : all;
-  const wait = (think ? SETTINGS.thinkingWaitSeconds : SETTINGS.waitSeconds) * 1000;
+  const waiting = awake.length ? awake : [...all];
   const deadline = Date.now() + (think ? SETTINGS.thinkingGiveUpSeconds : SETTINGS.giveUpSeconds) * 1000;
   const problems = new Set();
-  let body = toBody(calculates);
+  const running = new Set();
+  // Bytes, so that asking several models doesn't mean encoding a big file several times.
+  const encode = () => new TextEncoder().encode(toBody(calculates));
+  let body = encode();
+  // Big files take a while just to arrive.
+  const patience = SETTINGS.patienceSeconds * (body.length > 1_000_000 ? 2 : 1) * 1000;
 
-  for (let index = 0; index < models.length; index++) {
-    const model = models[index];
-    const left = deadline - Date.now();
-    if (left <= 0) {
-      problems.add("slow");
-      break;
+  // The models report here, and the loop below reads it.
+  const inbox = [];
+  let wake = () => {};
+  const report = (from, news) => {
+    if (!running.has(from)) return;
+    inbox.push({ from, ...news });
+    wake();
+  };
+
+  // Shows up under Logs in the Cloudflare dashboard. Never what was said.
+  const log = ({ model, began }, outcome, detail = "") =>
+    console.log(JSON.stringify({ model, think, outcome, seconds: (Date.now() - began) / 1000, detail: String(detail).slice(0, 300) }));
+  const end = (attempt, outcome, detail) => {
+    if (!running.delete(attempt)) return;
+    attempt.controller.abort();
+    log(attempt, outcome, detail);
+  };
+
+  /** When anything was last heard, or last asked. */
+  let heard;
+
+  const ask = async (attempt) => {
+    const sent = body;
+    const response = await fetch(`${GEMINI}/${attempt.model}:streamGenerateContent?alt=sse`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: sent,
+      signal: attempt.controller.signal,
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      if (response.status === 400 && calculates && !detail.includes("API_KEY_INVALID")) {
+        // Some files can't be combined with calculating, so ask without it.
+        calculates = false;
+        body = encode();
+      }
+      if (response.status === 400 && body !== sent) {
+        log(attempt, 400, detail);
+        // Asked again, so its wait starts again.
+        heard = Date.now();
+        return ask(attempt);
+      }
+      let problem = "failed";
+      let rest = 0;
+      if ([401, 403].includes(response.status) || detail.includes("API_KEY_INVALID")) problem = "setup";
+      else if (response.status === 429) [problem, rest] = ["quota", detail.includes("PerDay") ? 3600 : 60];
+      else if (response.status >= 500) [problem, rest] = ["busy", 15];
+      return report(attempt, { failed: problem, rest, outcome: response.status, detail });
     }
-    if (index) yield { type: "status", state: "waiting" };
-
-    const attempt = new AbortController();
-    const abort = () => attempt.abort();
-    stopped.addEventListener("abort", abort);
-    if (stopped.aborted) return;
-    const began = Date.now();
-    let quiet;
-    let late = false;
-    let heard = false;
-    const giveUp = () => {
-      late = true;
-      abort();
-    };
-    // Each sign of life starts the wait again. Until there are words, the deadline still counts.
-    const alive = (started) => {
-      clearTimeout(quiet);
-      quiet = setTimeout(giveUp, started ? wait : Math.min(wait, Math.max(0, deadline - Date.now())));
-    };
-    // Shows up under Logs in the Cloudflare dashboard. Never what was said.
-    const log = (outcome, detail = "") => console.log(JSON.stringify({ model, think, outcome, seconds: (Date.now() - began) / 1000, detail: String(detail).slice(0, 300) }));
-    const rest = (problem, seconds = REST_SECONDS[problem]) => {
-      problems.add(problem);
-      resting.set(model, Date.now() + seconds * 1000);
-    };
-
-    let started = false;
     let finish;
-    let state;
-    try {
-      alive(false);
-      const response = await fetch(`${GEMINI}/${model}:streamGenerateContent?alt=sse`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body,
-        signal: attempt.signal,
-      });
-      if (!response.ok) {
-        const detail = await response.text();
-        log(response.status, detail);
-        if (response.status === 401 || detail.includes("API_KEY_INVALID")) {
-          // Another model can't fix a wrong key.
-          problems.add("setup");
-          break;
-        }
-        if (response.status === 400 && calculates) {
-          // Some files can't be combined with calculating, so ask the same model without it.
-          calculates = false;
-          body = toBody(false);
-          index--;
-        } else if (response.status === 429) rest("quota", detail.includes("PerDay") ? 3600 : 60);
-        else if (response.status >= 500) rest("busy");
-        else problems.add(response.status === 403 ? "setup" : "failed");
+    for await (const chunk of readEvents(response.body)) {
+      if (chunk.error) throw new Error(`${chunk.error.code} ${chunk.error.message}`);
+      if (chunk.promptFeedback?.blockReason) finish = "SAFETY";
+      const candidate = chunk.candidates?.[0];
+      finish = candidate?.finishReason ?? finish;
+      report(attempt, { alive: true });
+      for (const part of candidate?.content?.parts ?? []) {
+        if (part.executableCode) report(attempt, { state: "calculating" });
+        else if (part.thought || part.codeExecutionResult) report(attempt, { state: "thinking" });
+        else if (part.text) report(attempt, { text: part.text });
+      }
+    }
+    report(attempt, { finished: finish ?? "no ending" });
+  };
+
+  const askNext = () => {
+    heard = Date.now();
+    const model = waiting.shift();
+    if (!model) return;
+    const attempt = { model, controller: new AbortController(), began: heard, silent: true };
+    running.add(attempt);
+    ask(attempt).catch((error) => report(attempt, { failed: "busy", rest: attempt.silent ? 15 : 0, outcome: "error", detail: error }));
+  };
+
+  const stop = () => wake();
+  stopped.addEventListener("abort", stop);
+  let winner;
+  let state;
+  try {
+    askNext();
+    while (!stopped.aborted) {
+      const news = inbox.shift();
+      if (!news) {
+        // One that is thinking longer gets time to finish, because another would only answer worse, sooner.
+        const busy = winner || !waiting.length || (think && [...running].some((attempt) => !attempt.silent));
+        const until = Math.min(winner ? Infinity : deadline, heard + (busy ? SETTINGS.pauseSeconds * 1000 : patience));
+        if (Date.now() < until) {
+          let timer;
+          await new Promise((resolve) => {
+            wake = resolve;
+            timer = setTimeout(resolve, until - Date.now());
+          });
+          clearTimeout(timer);
+        } else if (winner) {
+          end(winner, "stalled");
+          yield { type: "error", code: "cut" };
+          return;
+        } else if (Date.now() >= deadline || !waiting.length) {
+          yield { type: "error", code: "slow" };
+          return;
+        } else askNext();
         continue;
       }
-      for await (const chunk of readEvents(response.body)) {
-        heard = true;
-        alive(started);
-        if (chunk.error) throw new Error(`${chunk.error.code} ${chunk.error.message}`);
-        if (chunk.promptFeedback?.blockReason) finish = "SAFETY";
-        const candidate = chunk.candidates?.[0];
-        finish = candidate?.finishReason ?? finish;
-        for (const part of candidate?.content?.parts ?? []) {
-          const doing = part.executableCode ? "calculating" : part.thought || part.codeExecutionResult ? "thinking" : null;
-          if (doing && doing !== state) {
-            state = doing;
-            yield { type: "status", state };
+
+      const { from } = news;
+      if (!running.has(from)) continue;
+      if (news.alive) {
+        heard = Date.now();
+        from.silent = false;
+      } else if (news.text) {
+        if (!winner) {
+          winner = from;
+          for (const other of [...running]) {
+            if (other === winner) continue;
+            // It has been asked for a while without a word, so start with another next time.
+            if (other.silent && Date.now() - other.began >= patience) resting.set(other.model, Date.now() + 60_000);
+            end(other, "overtaken");
           }
-          if (!part.text || part.thought) continue;
-          started = true;
-          alive(true);
-          state = undefined;
-          yield { type: "text", text: part.text };
         }
+        state = undefined;
+        yield { type: "text", text: news.text };
+      } else if (news.state) {
+        if (news.state !== state) {
+          state = news.state;
+          yield { type: "status", state };
+        }
+      } else if (news.finished) {
+        end(from, news.finished);
+        if (BLOCKED.includes(news.finished)) {
+          // Another that is already thinking may still answer.
+          if (!winner && [...running].some((other) => !other.silent)) {
+            problems.add("blocked");
+            continue;
+          }
+          yield { type: "error", code: "blocked" };
+          return;
+        }
+        if (winner) {
+          yield news.finished === "STOP" ? { type: "done", model: from.model } : { type: "error", code: "cut" };
+          return;
+        }
+        problems.add(news.finished === "MAX_TOKENS" ? "slow" : "busy");
+        askNext();
+      } else {
+        end(from, news.outcome, news.detail);
+        // Another model can't fix a wrong key, but one model may be closed to this key.
+        if (winner || (news.failed === "setup" && news.outcome !== 403)) {
+          yield { type: "error", code: winner ? "cut" : "setup" };
+          return;
+        }
+        problems.add(news.failed);
+        if (news.rest) resting.set(from.model, Date.now() + news.rest * 1000);
+        askNext();
       }
-      log(finish ?? "no ending");
-      if (BLOCKED.includes(finish)) {
-        yield { type: "error", code: "blocked" };
+      if (!running.size && !waiting.length) {
+        yield { type: "error", code: PROBLEMS.find((problem) => problems.has(problem)) ?? "busy" };
         return;
       }
-      if (started) {
-        yield finish === "STOP" ? { type: "done" } : { type: "error", code: "cut" };
-        return;
-      }
-      problems.add(finish === "MAX_TOKENS" ? "slow" : "busy");
-    } catch (error) {
-      if (stopped.aborted) return;
-      log(late ? "too slow" : "error", error);
-      if (started) {
-        yield { type: "error", code: "cut" };
-        return;
-      }
-      // Thinking for too long is the question's fault. Saying nothing at all is the model's.
-      if (heard) problems.add(late ? "slow" : "busy");
-      else rest(late ? "slow" : "busy");
-    } finally {
-      clearTimeout(quiet);
-      stopped.removeEventListener("abort", abort);
-      // Also reached when the visitor leaves part-way through.
-      attempt.abort();
     }
+  } finally {
+    // Also reached when the visitor leaves part-way through.
+    stopped.removeEventListener("abort", stop);
+    for (const attempt of [...running]) end(attempt, stopped.aborted ? "stopped" : "given up");
   }
-  yield { type: "error", code: PROBLEMS.find((problem) => problems.has(problem)) ?? "busy" };
 }
 
 /** Reads the `data:` lines of a server-sent event stream. */

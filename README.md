@@ -83,10 +83,10 @@ There are no accounts yet.
    it to the Worker under **Bindings**, with the variable name `DB`. The Worker
    sets up its own table. Without it the limits are only approximate.
 5. To check that it's the latest version, open the Worker's address in a
-   browser. It should say `"version":2`.
+   browser. It should say `"version":3`.
 
-If `worker.js` changes, repeat steps 1 and 2. The site works with either version
-while you do. The iPhone app needs version 2.
+If `worker.js` changes, repeat steps 1 and 2. The site works with older versions
+while you do. The iPhone app needs version 2 or later.
 
 The site checks for the Worker each time it opens, so real answers start as soon
 as it's installed. If you use another Worker address, set it in
@@ -98,7 +98,9 @@ person, 200 a day for each internet address, which an office may share, and 500
 a day for everyone.
 
 To see why a reply was slow or failed, open the Worker's **Logs** in Cloudflare.
-Each try is listed with its model, its time and how it ended. What people write
+Each try is listed with its model, its time and how it ended. If a model says
+nothing for 8 seconds, the next one is asked as well, and the first to answer is
+used. The slower one is listed as `overtaken`. What people write
 is never logged.
 
 Worth knowing:
@@ -122,7 +124,7 @@ answers with one JSON object per line:
 | `{"type":"start","left":59}` | It's working on it, and how many messages are left today |
 | `{"type":"status","state":"…"}` | What it's doing: `waiting`, `thinking` or `calculating` |
 | `{"type":"text","text":"…"}` | The next piece of the reply, in Markdown |
-| `{"type":"done"}` | The reply is complete |
+| `{"type":"done","model":"…"}` | The reply is complete, and which model wrote it |
 | `{"type":"error","code":"…"}` | It couldn't finish |
 
 If it refuses straight away, it answers with an error status and
