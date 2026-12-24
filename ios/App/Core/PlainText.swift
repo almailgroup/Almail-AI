@@ -1,17 +1,19 @@
 import Foundation
 
 enum PlainText {
-    /// Whether most of the letters are Arabic, Hebrew or another right-to-left script.
+    /// Whether the text is mainly in Arabic, Hebrew or another right-to-left script.
+    /// Names and terms are often in Latin letters, so those count for half, and code not at all.
     static func isRightToLeft(_ text: String) -> Bool {
-        var balance = 0
-        for scalar in text.unicodeScalars.prefix(600) {
+        var (right, left) = (0, 0)
+        let prose = text.replacingOccurrences(of: "```[\\s\\S]*?(```|$)|`[^`\n]*`", with: "", options: .regularExpression)
+        for scalar in prose.unicodeScalars.prefix(1000) {
             switch scalar.value {
-            case 0x590...0x8FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFC: balance += 1
-            case 0x41...0x5A, 0x61...0x7A, 0xC0...0x24F, 0x370...0x52F: balance -= 1
+            case 0x590...0x8FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFC: right += 1
+            case 0x41...0x5A, 0x61...0x7A, 0xC0...0x24F, 0x370...0x52F: left += 1
             default: break
             }
         }
-        return balance > 0
+        return right * 2 > left
     }
 
     /// A reply as it should be read out: no symbols, and no code.

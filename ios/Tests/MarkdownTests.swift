@@ -155,3 +155,34 @@ struct MathTests {
         #expect(ReadableMath.runs("Q_{Q}") == [MathRun(text: "Q"), MathRun(text: "Q", level: -1)])
     }
 }
+
+struct PlainTextTests {
+    @Test func readsAloudWithoutSymbols() {
+        let text = """
+            ## Hello *there*
+            Use `greet()` and **[this link](https://example.com)**, snake_case, 2 * 3.
+            - \\(x^2\\)
+
+            ---
+            ```sh
+            rm -rf
+            ```
+            | A | B |
+            |---|---|
+            | 1 | **2** |
+            """
+        #expect(PlainText.spoken(text, codeBlock: "Code block.") == """
+            Hello there
+            Use greet() and this link, snake_case, 2  3.
+            x²
+            Code block.
+            A, B
+            1, 2
+            """)
+    }
+
+    @Test(arguments: [("مرحبا iPhone", true), ("Hello مرحبا there", false), ("123", false), ("", false), ("**كود**: `let a = 1`", true), ("ما الفرق بين TCP وUDP؟", true)])
+    func knowsWhichWayTextRuns(text: String, isRightToLeft: Bool) {
+        #expect(PlainText.isRightToLeft(text) == isRightToLeft)
+    }
+}
