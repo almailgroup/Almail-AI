@@ -71,6 +71,11 @@
 .rename { width: 100%; height: 100%; padding: 0 0.5625rem; border: 1px solid var(--accent); border-radius: inherit; background: var(--bg); font-size: 0.9375rem; outline: 0; }
 
 .main { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; }
+/* The animation sits behind everything else in the chat area. */
+.main { isolation: isolate; }
+.background { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; animation: appear 1.2s ease; }
+@keyframes appear { from { opacity: 0; } }
+
 .topbar { display: flex; align-items: center; gap: 0.25rem; flex: none; height: 3.5rem; padding: 0 0.75rem; }
 .topbar-title { flex: 1; min-width: 0; padding: 0 0.5rem; overflow: hidden; color: var(--ink-2); font-size: 0.9375rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .scrim { display: none; }
@@ -93,7 +98,7 @@
 .setting { min-width: 0; padding: 0; border: 0; font-size: 0.9375rem; }
 .setting > label { font-weight: 600; }
 .setting p { color: var(--ink-2); font-size: 0.875rem; }
-.setting.row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.setting.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
 /* A legend ignores flex unless it is floated out of its special position. */
 .setting legend { float: left; padding: 0; }
 .setting textarea { display: block; width: 100%; margin-top: 0.625rem; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--bg); }
@@ -102,7 +107,7 @@
 .segments { display: flex; padding: 0.1875rem; border-radius: 0.75rem; background: var(--fill); }
 .segments input { position: absolute; opacity: 0; }
 .segments span { display: block; padding: 0.3125rem 0.875rem; border-radius: 0.5625rem; color: var(--ink-2); font-size: 0.875rem; font-weight: 500; cursor: pointer; }
-.segments input:checked + span { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.segments input:checked + span { background: var(--picked); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 .segments input:focus-visible + span { outline: 2px solid var(--accent); }
 
 .toast-area { position: fixed; z-index: 30; top: calc(0.75rem + env(safe-area-inset-top)); left: 50%; width: max-content; max-width: calc(100vw - 2rem); transform: translateX(-50%); }
@@ -126,6 +131,8 @@
   .app[data-sidebar="closed"] .sidebar { transform: translateX(-100%); visibility: hidden; }
   .sidebar-inner { width: 100%; }
   .nav-row, .chat-row { height: 2.75rem; }
+  .segments span { padding-inline: 0.45rem; }
+  .setting.row > div:not(.segments):first-child { flex: 1; min-width: 0; }
   .app[data-sidebar="open"] .scrim { display: block; position: fixed; z-index: 10; inset: 0; background: rgb(0 0 0 / 0.35); }
   .topbar { height: calc(3.5rem + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
 }

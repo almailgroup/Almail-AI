@@ -5,7 +5,9 @@
   --bg: #ffffff;
   --side: #f6f6f6;
   --raised: #ffffff;
+  --glass: rgb(255 255 255 / 0.82);
   --fill: #f1f1f1;
+  --picked: #ffffff;
   --hover: rgb(0 0 0 / 0.05);
   --line: #e4e4e4;
   --ink: #0c0c0c;
@@ -26,14 +28,16 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #131313;
-  --side: #0c0c0c;
-  --raised: #1d1d1d;
-  --fill: #252525;
+  --bg: #07080b;
+  --side: #0c0d11;
+  --raised: #191a1f;
+  --glass: rgb(20 21 26 / 0.74);
+  --fill: #22242a;
+  --picked: #3a3d47;
   --hover: rgb(255 255 255 / 0.07);
-  --line: #303030;
+  --line: #2d2f37;
   --ink: #f2f2f2;
-  --ink-2: #a0a0a0;
+  --ink-2: #a9abb4;
   --accent: #7db3ff;
   --accent-soft: #17283f;
   --danger: #ff8080;

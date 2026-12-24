@@ -1,5 +1,6 @@
 import { PanelLeft, SquarePen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Background } from "./components/Background";
 import { ChatView } from "./components/ChatView";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
@@ -17,6 +18,7 @@ export function App() {
   // so its state isn't saved the way the desktop one is.
   const phone = useMediaQuery("(max-width: 760px)");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const background = useSettings((state) => state.background);
   const pinnedOpen = useSettings((state) => state.sidebarOpen);
   const setSettings = useSettings((state) => state.set);
   const sidebarOpen = phone ? drawerOpen : pinnedOpen;
@@ -75,6 +77,7 @@ export function App() {
       <div className="scrim" onClick={closeDrawer} />
 
       <main className="main" inert={phone && drawerOpen}>
+        {background !== "off" ? <Background scene={background} dim={Boolean(activeId)} /> : null}
         <header className="topbar">
           {!sidebarOpen || phone ? (
             <button ref={toggleRef} className="icon-button" onClick={() => setSidebarOpen(true)} aria-label="Open sidebar">

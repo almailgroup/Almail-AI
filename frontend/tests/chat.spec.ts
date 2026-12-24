@@ -217,3 +217,31 @@ test("nothing spills off the side of the screen", async ({ page }) => {
   });
   expect(spill).toBeLessThanOrEqual(0);
 });
+
+test.describe("moving background", () => {
+  const picture = (page: Page) => page.locator("canvas.background").screenshot();
+
+  test("moves, can be changed or turned off, and remembers the choice", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const first = await picture(page);
+    await page.waitForTimeout(500);
+    expect((await picture(page)).equals(first)).toBe(false);
+
+    await openSidebar(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByText("Stars", { exact: true }).click();
+    await page.reload();
+    await openSidebar(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByRole("radio", { name: "Stars" })).toBeChecked();
+    await page.getByText("Off", { exact: true }).click();
+    await expect(page.locator("canvas.background")).toHaveCount(0);
+  });
+
+  test("holds still for people who ask for less motion", async ({ page }) => {
+    await expect(page.locator("canvas.background")).toBeVisible();
+    const first = await picture(page);
+    await page.waitForTimeout(500);
+    expect((await picture(page)).equals(first)).toBe(true);
+  });
+});

@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { deleteAllChats, useChats } from "../store/chats";
-import { type Theme, useSettings } from "../store/settings";
+import { type Backdrop, type Theme, useSettings } from "../store/settings";
 import { showToast } from "../store/toast";
 
 const THEMES: { id: Theme; label: string }[] = [
@@ -10,9 +10,16 @@ const THEMES: { id: Theme; label: string }[] = [
   { id: "dark", label: "Dark" },
 ];
 
+const BACKGROUNDS: { id: Backdrop; label: string }[] = [
+  { id: "aurora", label: "Aurora" },
+  { id: "waves", label: "Waves" },
+  { id: "stars", label: "Stars" },
+  { id: "off", label: "Off" },
+];
+
 export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const { theme, instructions, set } = useSettings();
+  const { theme, background, instructions, set } = useSettings();
   const hasChats = useChats((state) => Object.keys(state.chats).length > 0);
   const [confirming, setConfirming] = useState(false);
 
@@ -38,17 +45,8 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
           </button>
         </header>
 
-        <fieldset className="setting row">
-          <legend>Theme</legend>
-          <div className="segments">
-            {THEMES.map(({ id, label }) => (
-              <label key={id}>
-                <input type="radio" name="theme" checked={theme === id} onChange={() => set({ theme: id })} />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <Choice label="Theme" options={THEMES} value={theme} onChange={(theme) => set({ theme })} />
+        <Choice label="Background" options={BACKGROUNDS} value={background} onChange={(background) => set({ background })} />
 
         <div className="setting">
           <label htmlFor="instructions">Instructions</label>
@@ -90,5 +88,28 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
         </div>
       </div>
     </dialog>
+  );
+}
+
+interface ChoiceProps<T extends string> {
+  label: string;
+  options: { id: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}
+
+function Choice<T extends string>({ label, options, value, onChange }: ChoiceProps<T>) {
+  return (
+    <fieldset className="setting row">
+      <legend>{label}</legend>
+      <div className="segments">
+        {options.map((option) => (
+          <label key={option.id}>
+            <input type="radio" name={label} checked={value === option.id} onChange={() => onChange(option.id)} />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

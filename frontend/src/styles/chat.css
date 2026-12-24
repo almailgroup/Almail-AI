@@ -4,14 +4,13 @@
 .welcome-center { width: 100%; max-width: var(--column); margin: auto; padding-bottom: 4rem; }
 .welcome h2 { margin-bottom: 1.5rem; font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.125rem); letter-spacing: -0.025em; text-align: center; }
 .starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 1rem; }
-.starters button { padding: 0.4375rem 0.875rem; border: 1px solid var(--line); border-radius: 99px; color: var(--ink-2); font-size: 0.875rem; }
-.starters button:hover { background: var(--hover); color: var(--ink); }
+.starters button { background: var(--glass); padding: 0.4375rem 0.875rem; border: 1px solid var(--line); border-radius: 99px; color: var(--ink-2); font-size: 0.875rem; }
+.starters button:hover { background: var(--fill); color: var(--ink); }
 
 .conversation { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.scroller { flex: 1; min-height: 0; overflow-y: auto; outline: 0; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.scroller { flex: 1; min-height: 0; overflow-y: auto; outline: 0; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; mask-image: linear-gradient(to top, transparent, #000 1.5rem); }
 .messages { width: 100%; max-width: calc(var(--column) + 2rem); margin: 0 auto; padding: 1rem 1rem 2rem; }
 .dock { position: relative; width: 100%; max-width: calc(var(--column) + 2rem); margin: 0 auto; padding: 0 1rem; }
-.dock::before { content: ""; position: absolute; inset: auto 1rem 100%; height: 1.5rem; background: linear-gradient(to top, var(--bg), transparent); pointer-events: none; }
 .to-bottom { position: absolute; bottom: calc(100% + 0.75rem); left: calc(50% - 1.125rem); border: 1px solid var(--line); border-radius: 50%; background: var(--raised); box-shadow: var(--shadow); }
 .to-bottom:hover { background: var(--fill); }
 .note { flex: none; padding: 0.5rem 0 max(0.625rem, env(safe-area-inset-bottom)); color: var(--ink-2); font-size: 0.75rem; text-align: center; }
@@ -40,7 +39,7 @@
 .edit-buttons { display: flex; justify-content: flex-end; gap: 0.5rem; }
 
 /* Composer */
-.composer { padding: 0.5rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--raised); box-shadow: var(--shadow); }
+.composer { padding: 0.5rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--glass); box-shadow: var(--shadow); }
 .composer:focus-within { border-color: color-mix(in srgb, var(--ink) 28%, var(--line)); }
 .composer[data-dragging] { border-color: var(--accent); background: var(--accent-soft); }
 .composer textarea { display: block; width: 100%; max-height: min(14rem, 35dvh); padding: 0.5rem 0.75rem; border: 0; background: none; outline: 0; }
