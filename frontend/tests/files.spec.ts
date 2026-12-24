@@ -61,10 +61,11 @@ test("a sent picture opens full size, and stays while its message is edited", as
 });
 
 test("a copied reply has a real table, and no Markdown signs", async ({ page, worker }) => {
-  worker.answer = live(() => say("## Plans\n\n| Plan | Seats |\n|--|--|\n| **Solo** | 1 |\n\n1. First\n2. Then\n   - inner\n\n```js\na * b\n```\n\nSo \\(x^2\\)."));
+  worker.answer = live(() => say("## Plans\n\n| Plan | Seats |\n|--|--|\n| **Solo** | 1 |\n\n1. First\n2. Then\n   - inner\n\n```js\na * b\n```\n\nSo \\(x^2\\).\nOne\nTwo"));
   await page.goto("/");
   await ask(page, "Table");
   await expect(page.locator("math")).toBeVisible();
+  await expect(page.locator(".reply br")).toHaveCount(2);
   await page.locator(".reply .actions").getByRole("button", { name: "Copy" }).click();
   await expect(page.locator(".reply .actions").getByRole("button", { name: "Copied" })).toBeVisible();
   const copied = await page.evaluate(async () => {
@@ -72,7 +73,7 @@ test("a copied reply has a real table, and no Markdown signs", async ({ page, wo
     const as = async (type: string) => (await item!.getType(type)).text();
     return { plain: await as("text/plain"), html: await as("text/html") };
   });
-  expect(copied.plain).toBe("Plans\n\nPlan\tSeats\nSolo\t1\n\n1. First\n2. Then\n   • inner\n\na * b\n\nSo x^2.");
+  expect(copied.plain).toBe("Plans\n\nPlan\tSeats\nSolo\t1\n\n1. First\n2. Then\n   • inner\n\na * b\n\nSo x^2.\nOne\nTwo");
   expect(copied.html).toMatch(/<table[^>]*>[\s\S]*<strong>Solo<\/strong>/);
   expect(copied.html).not.toMatch(/class=|<button/);
 });

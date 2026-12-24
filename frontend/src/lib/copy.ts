@@ -58,7 +58,8 @@ function block(node: Element): string[] {
 
 function inline(node: Node): string {
   if (!(node instanceof Element)) return node.textContent ?? "";
-  if (node.tagName === "BR") return "\n";
+  // A line break is always followed by a new line in the text.
+  if (node.tagName === "BR") return "";
   // Math is copied the way it was written.
   const math = node.querySelector("annotation");
   if (math && node.matches("math, .katex, .katex-display")) return math.textContent ?? "";

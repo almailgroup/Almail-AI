@@ -84,6 +84,9 @@
 .topbar-title { flex: 1; min-width: 0; padding: 0 0.5rem; overflow: hidden; color: var(--ink-2); font-size: 0.9375rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .temporary { display: flex; align-items: center; gap: 0.375rem; flex: none; padding: 0 0.5rem; color: var(--ink-2); font-size: 0.875rem; }
 .temporary .lucide { width: 1rem; height: 1rem; }
+/* A title in the other language stays beside the sidebar. */
+[dir="ltr"] .topbar-title { text-align: left; }
+[dir="rtl"] .topbar-title { text-align: right; }
 .scrim { display: none; }
 
 .dialog {

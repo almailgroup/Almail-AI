@@ -2,9 +2,8 @@
 
 A simple AI chatbot. Live at **https://almailgroup.github.io/Almail-AI/**.
 
-> **Status:** the site and the backend code are finished. Until
-> `backend/worker.js` is installed on Cloudflare, replies on the site are
-> samples, and the page says so. See [Installing the backend](#installing-the-backend).
+> **Status:** live, with answers from Google's Gemini. If the Worker is ever
+> missing, the site shows sample replies and says so.
 
 ## What's in here
 

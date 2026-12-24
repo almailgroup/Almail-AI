@@ -3,6 +3,7 @@ import { type ComponentProps, memo, useRef } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import rehypeKatex from "rehype-katex";
+import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { useText } from "../i18n";
@@ -28,7 +29,7 @@ export default memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="markdown" dir="auto">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]}
+        remarkPlugins={[remarkGfm, remarkBreaks, [remarkMath, { singleDollarTextMath: false }]]}
         rehypePlugins={[[rehypeKatex, { output: "mathml" }], [rehypeHighlight, { detect: false }]]}
         components={components}
       >
