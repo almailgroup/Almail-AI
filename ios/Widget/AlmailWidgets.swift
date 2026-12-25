@@ -44,11 +44,11 @@ struct AskWidget: Widget {
                 if family == .accessoryCircular {
                     ZStack {
                         AccessoryWidgetBackground()
-                        LogoMark().frame(width: 30).widgetAccentable()
+                        LogoMark().frame(width: 34).widgetAccentable()
                     }
                 } else {
                     VStack(alignment: .leading) {
-                        LogoMark().frame(width: 56).widgetAccentable()
+                        LogoMark().frame(width: 72).widgetAccentable()
                         Spacer()
                         HStack {
                             Text("Ask anything").font(.headline)
@@ -56,15 +56,13 @@ struct AskWidget: Widget {
                             Image(systemName: "arrow.up").font(.subheadline.bold())
                         }
                     }
-                    .foregroundStyle(Color(red: 0.133, green: 0.133, blue: 0.133))
+                    .foregroundStyle(.black)
                 }
             }
             .widgetURL(URL(string: "almailai://new"))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Ask Almail AI")
-            .containerBackground(for: .widget) {
-                Color(red: 1, green: 0.929, blue: 0.824)
-            }
+            .containerBackground(.white, for: .widget)
         }
     }
 

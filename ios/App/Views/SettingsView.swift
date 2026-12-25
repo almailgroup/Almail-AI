@@ -19,7 +19,7 @@ struct SettingsView: View {
                 Section {
                 } footer: {
                     VStack(spacing: 10) {
-                        LogoTile(size: 48)
+                        LogoTile(size: 72)
                         Text(verbatim: "Almail AI \(version)")
                     }
                     .frame(maxWidth: .infinity)

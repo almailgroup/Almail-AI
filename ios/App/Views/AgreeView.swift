@@ -9,7 +9,7 @@ struct AgreeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 16) {
-                    LogoTile(size: 64)
+                    LogoTile(size: 84)
                     Text("Before you start").font(.title.bold())
                 }
                 point("paperplane", "Your messages go to Google", "To answer you, your messages, attachments and instructions are sent to Google's Gemini through Almail AI's server.")
