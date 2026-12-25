@@ -53,6 +53,12 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 20), "The reply never ended", line: line)
     }
 
+    private func openSidebar(_ button: String = "Open sidebar") {
+        app.buttons[button].tap()
+        // Slides into place.
+        Thread.sleep(forTimeInterval: 0.6)
+    }
+
     private func scrollUp() {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
     }
@@ -121,20 +127,24 @@ final class AppTests: XCTestCase {
         launch()
         send("Plan a weekend trip to Failaka island")
         see("Enjoy your")
-        app.navigationBars.buttons["Plan a weekend trip to Failaka island"].tap()
+        waitUntilFinished()
+        app.buttons["Chat options"].tap()
         XCTAssertTrue(app.buttons["Rename"].waitForExistence(timeout: 5))
         snap("09 Chat options")
         choose("Pin")
-        app.navigationBars.buttons.firstMatch.tap()
+        openSidebar()
         see("Pinned")
-        snap("10 Chats")
-        let row = app.staticTexts["Plan a weekend trip to Failaka island"].firstMatch
-        row.swipeRight()
-        app.buttons["Unpin"].firstMatch.tap()
-        see("Today")
+        snap("10 Sidebar")
+        let row = app.buttons["Plan a weekend trip to Failaka island"].firstMatch
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Unpin"].waitForExistence(timeout: 5))
+        snap("10b Chat menu")
+        app.buttons["Unpin"].tap()
+        see("Recents")
 
-        let search = app.searchFields.firstMatch
-        search.tap()
+        app.buttons["Search"].tap()
+        let search = app.textFields["search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.typeText("circles")
         see("100 ml, in circles")
         snap("11 Search")
@@ -145,10 +155,14 @@ final class AppTests: XCTestCase {
         // Closing the app loses nothing.
         app.terminate()
         launch(reset: false)
-        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(message.waitForExistence(timeout: 20))
+        // A swipe opens the sidebar too.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.35)))
         XCTAssertTrue(row.waitForExistence(timeout: 10))
-        row.swipeLeft()
-        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Close sidebar"].firstMatch.waitForExistence(timeout: 5))
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5))
+        app.buttons["Delete"].tap()
         see("Chat deleted")
         snap("13 Undo")
         app.buttons["Undo"].tap()
@@ -188,17 +202,20 @@ final class AppTests: XCTestCase {
         snap("18 Thinking longer")
         see("Enjoy your")
         see("Messages left today: 3")
-        app.navigationBars.buttons.firstMatch.tap()
+        openSidebar()
         see("Your chats will show up here.")
     }
 
     func testSettings() {
         launch()
         XCTAssertTrue(message.waitForExistence(timeout: 20))
-        app.navigationBars.buttons.firstMatch.tap()
+        openSidebar()
         app.buttons["Settings"].tap()
-        XCTAssertTrue(app.switches["Haptics"].waitForExistence(timeout: 5))
+        see("Privacy and data")
         snap("19 Settings")
+        app.staticTexts["General"].firstMatch.tap()
+        XCTAssertTrue(app.switches["Haptics"].waitForExistence(timeout: 5))
+        snap("19b General")
     }
 
     func testArabic() {
@@ -211,11 +228,11 @@ final class AppTests: XCTestCase {
         app.buttons["عمري 18 عامًا أو أكثر، وأوافق"].tap()
         see("متوسط")
         snap("22 Reply, Arabic")
-        app.navigationBars.buttons.firstMatch.tap()
-        see("البحث في المحادثات")
-        snap("23 Chats, Arabic")
+        openSidebar("فتح الشريط الجانبي")
+        see("الأحدث")
+        snap("23 Sidebar, Arabic")
         app.buttons["الإعدادات"].tap()
-        see("خلفية متحركة")
+        see("الخصوصية والبيانات")
         snap("24 Settings, Arabic")
     }
 
@@ -251,10 +268,31 @@ final class AppTests: XCTestCase {
     func testMovingBackgroundAndHomeScreen() {
         launch(isMoving: true)
         see("How can I help?")
+        Thread.sleep(forTimeInterval: 2)
+        let before = XCUIScreen.main.screenshot().image
+        Thread.sleep(forTimeInterval: 5)
+        let after = XCUIScreen.main.screenshot().image
+        snap("26b Moving background")
+        XCTAssertGreaterThan(difference(before, after), 1, "The background stands still")
         XCUIDevice.shared.press(.home)
         snap("27 Home Screen")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let icon = springboard.icons["Almail AI"].firstMatch
         XCTAssertTrue(icon.waitForExistence(timeout: 10))
+    }
+
+    /// How far apart two pictures are on average, from 0 to 255. The clock at the top is left out.
+    private func difference(_ first: UIImage, _ second: UIImage) -> Double {
+        let (width, height) = (60, 130)
+        func dots(_ image: UIImage) -> [UInt8] {
+            var dots = [UInt8](repeating: 0, count: width * height * 4)
+            let context = CGContext(
+                data: &dots, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            if let picture = image.cgImage { context?.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height)) }
+            return Array(dots[(width * 4 * 15)...])
+        }
+        let (a, b) = (dots(first), dots(second))
+        return zip(a, b).reduce(0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(a.count)
     }
 }

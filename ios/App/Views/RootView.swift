@@ -3,15 +3,20 @@ import SwiftUI
 struct RootView: View {
     @Environment(ChatStore.self) private var store
     @Environment(AppSettings.self) private var settings
-    @State private var column = NavigationSplitViewColumn.detail
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var isSidebarOpen = false
 
     var body: some View {
         @Bindable var store = store
-        NavigationSplitView(preferredCompactColumn: $column) {
-            ChatListView { column = .detail }
-                .navigationSplitViewColumnWidth(min: 280, ideal: 320)
-        } detail: {
-            NavigationStack { ChatView() }
+        Drawer(isOpen: $isSidebarOpen) {
+            SidebarView(isOpen: isSidebarOpen, onLeave: leaveSidebar)
+        } page: {
+            NavigationStack {
+                ChatView(isSidebarOpen: isSidebarOpen) {
+                    store.play(.toggle)
+                    withAnimation(.smooth) { isSidebarOpen.toggle() }
+                }
+            }
         }
         .preferredColorScheme(settings.theme.colorScheme)
         .sheet(isPresented: $store.isAskingToAgree) { AgreeView() }
@@ -19,7 +24,8 @@ struct RootView: View {
         .sensoryFeedback(trigger: store.haptic) { _, event in
             settings.haptics ? event?.haptic.feedback : nil
         }
-        .onChange(of: store.focusRequests) { column = .detail }
+        .onAppear { isSidebarOpen = sizeClass == .regular }
+        .onChange(of: store.focusRequests, leaveSidebar)
         .onOpenURL { url in
             if url.scheme == "almailai" { store.startNewChat() }
         }
@@ -28,10 +34,15 @@ struct RootView: View {
             ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
         })
     }
+
+    /// Goes back to the chat. Beside the chat, the sidebar can stay.
+    private func leaveSidebar() {
+        if sizeClass != .regular { withAnimation(.smooth) { isSidebarOpen = false } }
+    }
 }
 
 /// "Chat deleted", with a way back.
-private struct NoticeView: View {
+struct NoticeView: View {
     @Environment(ChatStore.self) private var store
 
     var body: some View {
@@ -40,7 +51,7 @@ private struct NoticeView: View {
                 HStack(spacing: 16) {
                     Text(notice.text)
                     if notice.canUndo {
-                        Button("Undo") { store.undoDelete() }.bold()
+                        Button("Undo") { withAnimation(.smooth) { store.undoDelete() } }.bold().foregroundStyle(Color.highlight)
                     }
                 }
                 .font(.subheadline)
@@ -48,11 +59,11 @@ private struct NoticeView: View {
                 .padding(.vertical, 14)
                 .glassEffect(.regular.interactive(notice.canUndo))
                 .padding(.horizontal, 24)
-                .padding(.bottom, 76)
+                .padding(.bottom, 84)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .id(notice.id)
             }
         }
-        .animation(.snappy, value: store.notice)
+        .animation(.quick, value: store.notice)
     }
 }

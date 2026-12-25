@@ -8,6 +8,8 @@ struct MessageView: View, Equatable {
 
     @Environment(ChatStore.self) private var store
     @Environment(Speaker.self) private var speaker
+    /// Whether the reply was written while on screen, so its buttons can arrive too.
+    @State private var wasLive = false
 
     /// Only a message that changed is drawn again while a reply streams.
     nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -28,7 +30,8 @@ struct MessageView: View, Equatable {
                     .environment(\.layoutDirection, PlainText.isRightToLeft(message.text) ? .rightToLeft : .leftToRight)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
-                    .background(.fill.tertiary, in: .rect(cornerRadius: 22))
+                    .foregroundStyle(.white)
+                    .background(Color.bubble, in: .rect(cornerRadius: 22))
                     .contentShape(.contextMenuPreview, .rect(cornerRadius: 22))
                     .contextMenu { questionMenu }
                     .accessibilityActions { questionMenu }
@@ -42,12 +45,14 @@ struct MessageView: View, Equatable {
         }
         .padding(.leading, 44)
         .frame(maxWidth: .infinity, alignment: .trailing)
+        // Just sent.
+        .entrance(when: message.at.timeIntervalSinceNow > -1.5)
     }
 
     @ViewBuilder
     private var questionMenu: some View {
         Button("Copy", systemImage: "doc.on.doc") { store.copy(message.text) }
-        Button("Edit", systemImage: "pencil") { withAnimation(.snappy) { store.edit(message) } }.disabled(store.liveReply != nil)
+        Button("Edit", systemImage: "pencil") { withAnimation(.smooth) { store.edit(message) } }.disabled(store.liveReply != nil)
     }
 
     // MARK: Its
@@ -55,20 +60,25 @@ struct MessageView: View, Equatable {
     private var answer: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !message.text.isEmpty {
-                MarkdownView(markdown: message.text)
+                MarkdownView(markdown: message.text, isArriving: live != nil)
                     .environment(\.layoutDirection, PlainText.isRightToLeft(message.text) ? .rightToLeft : .leftToRight)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("answer")
             }
             if let live {
                 // It may stop to calculate halfway through as well.
-                if message.text.isEmpty || live.state != nil { WaitingView(live: live, isThinkingLonger: message.thinkLonger) }
+                if message.text.isEmpty || live.state != nil {
+                    WaitingView(live: live, isThinkingLonger: message.thinkLonger).entrance()
+                } else {
+                    Orb().scaleEffect(0.7)
+                }
             } else {
                 ending
-                if !message.text.isEmpty { actions }
+                if !message.text.isEmpty { actions.entrance(when: wasLive) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: live != nil, initial: true) { if live != nil { wasLive = true } }
     }
 
     /// Says so when a reply didn't finish.
@@ -94,7 +104,7 @@ struct MessageView: View, Equatable {
     @ViewBuilder
     private var interruption: some View {
         Label("This reply was interrupted.", systemImage: "bolt.horizontal.circle").font(.subheadline).foregroundStyle(.secondary)
-        if isLast { Button("Continue") { store.carryOn(message) }.buttonStyle(.glass) }
+        if isLast { Button("Continue") { store.carryOn(message) }.buttonStyle(.glass).tint(.primary) }
     }
 
     private var actions: some View {
@@ -112,7 +122,7 @@ struct MessageView: View, Equatable {
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .padding(.leading, -10)
         .environment(\.layoutDirection, UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft ? .rightToLeft : .leftToRight)
     }
@@ -134,7 +144,7 @@ private struct RetryButton: View {
                     Text("Try again")
                 }
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.glass).tint(.primary)
             .disabled(wait > 0 || message.problem == .daily && message.retryAt == nil)
         }
     }
@@ -147,16 +157,25 @@ private struct WaitingView: View {
     var body: some View {
         TimelineView(.periodic(from: live.since, by: 1)) { context in
             let seconds = Int(context.date.timeIntervalSince(live.since))
-            HStack(spacing: 8) {
-                Image(systemName: "sparkle").symbolEffect(.breathe)
-                Text(label)
-                if seconds >= 5 { Text("\(seconds) s").monospacedDigit().foregroundStyle(.tertiary) }
+            HStack(spacing: 10) {
+                Orb(isDeep: isDeep)
+                // A quick reply needs no words.
+                if isDeep || live.state != nil || seconds >= 2 {
+                    ShimmeringText(text: label).font(.body.weight(.medium)).id(label).transition(.blurReplace)
+                }
+                if seconds >= 5 {
+                    Text("\(seconds) s").monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText(value: Double(seconds))).transition(.opacity)
+                }
             }
+            .frame(minHeight: 36)
+            .animation(.smooth, value: seconds)
+            .animation(.smooth, value: live.state)
         }
-        .foregroundStyle(.secondary)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
     }
+
+    private var isDeep: Bool { isThinkingLonger || live.state == .calculating }
 
     private var label: String {
         switch live.state {
@@ -186,7 +205,7 @@ private struct VersionPicker: View {
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
         }
     }
 }

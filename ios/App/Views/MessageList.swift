@@ -22,7 +22,7 @@ struct MessageList: View {
     private func conversation(_ reader: ScrollViewProxy) -> some View {
         let path = chat.path
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
+            LazyVStack(alignment: .leading, spacing: 28) {
                 if chat.temporary {
                     Label("This chat won't be saved. It's gone when you leave it.", systemImage: "eye.slash")
                         .font(.footnote)
@@ -90,6 +90,7 @@ struct MessageList: View {
         .labelStyle(.iconOnly)
         .font(.body.weight(.semibold))
         .buttonStyle(.glass)
+        .tint(.primary)
         .buttonBorderShape(.circle)
         .controlSize(.large)
         .padding(.bottom, 10)

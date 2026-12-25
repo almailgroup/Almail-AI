@@ -32,7 +32,7 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        theme = defaults.string(forKey: "theme").flatMap(Theme.init) ?? .system
+        theme = defaults.string(forKey: "theme").flatMap(Theme.init) ?? .dark
         instructions = defaults.string(forKey: "instructions") ?? ""
         movingBackground = defaults.object(forKey: "movingBackground") == nil || defaults.bool(forKey: "movingBackground")
         haptics = defaults.object(forKey: "haptics") == nil || defaults.bool(forKey: "haptics")

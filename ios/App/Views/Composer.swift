@@ -1,17 +1,18 @@
 import PhotosUI
 import SwiftUI
 
-/// The message box and its buttons, floating on glass at the bottom.
+/// Everything needed to write a message, on one piece of glass at the bottom.
 struct Composer: View {
     @Environment(ChatStore.self) private var store
     @Environment(AppSettings.self) private var settings
-    @Environment(\.colorScheme) private var colorScheme
     @FocusState private var isFocused: Bool
-    @Namespace private var glass
     @State private var dictation = Dictation()
     /// What was in the box before speaking began.
     @State private var typedBefore = ""
     @State private var photos: [PhotosPickerItem] = []
+    @State private var isAdding = false
+    /// What to open once the sheet has closed.
+    @State private var source: AddSheet.Source?
     @State private var isPickingPhotos = false
     @State private var isPickingFiles = false
     @State private var isUsingCamera = false
@@ -21,18 +22,7 @@ struct Composer: View {
             if let left = store.messagesLeft, left <= 5, store.liveReply == nil {
                 Text("Messages left today: \(left)").font(.caption).foregroundStyle(.secondary)
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                // On its own, because iOS 27 ignores taps in a menu that opens from a shared piece of glass.
-                addMenu
-                GlassEffectContainer(spacing: 10) {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        field
-                        if let action {
-                            actionButton(action)
-                        }
-                    }
-                }
-            }
+            bar
             if store.current == nil, !isFocused {
                 Text("Almail AI can make mistakes. Don't share anything confidential.")
                     .font(.caption2)
@@ -40,13 +30,16 @@ struct Composer: View {
                     .multilineTextAlignment(.center)
             }
         }
-        .animation(.snappy(duration: 0.3), value: action)
-        .animation(.snappy(duration: 0.3), value: store.draft.files)
-        .animation(.snappy(duration: 0.3), value: store.draft.editing)
-        .animation(.snappy(duration: 0.3), value: store.thinkLonger)
+        .animation(.smooth, value: action)
+        .animation(.smooth, value: store.draft.files)
+        .animation(.smooth, value: store.draft.editing)
+        .animation(.smooth, value: store.thinkLonger)
+        .animation(.smooth, value: dictation.state)
+        .animation(.smooth, value: isFocused)
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .frame(maxWidth: 780)
+        .sheet(isPresented: $isAdding, onDismiss: openSource) { AddSheet(source: $source) }
         .photosPicker(isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: ChatStore.maxFiles, matching: .images)
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: FileLoader.types, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { load(urls.map { url in { try await FileLoader.load(url) } }) }
@@ -66,32 +59,14 @@ struct Composer: View {
 
     // MARK: Adding
 
-    private var addMenu: some View {
-        Menu {
-            Section {
-                Button("Photos", systemImage: "photo.on.rectangle") { isPickingPhotos = true }
-                if CameraPicker.isAvailable {
-                    Button("Camera", systemImage: "camera") { isUsingCamera = true }
-                }
-                Button("Files", systemImage: "folder") { isPickingFiles = true }
-            }
-            Section {
-                Button(store.thinkLonger ? "Turn off Think longer" : "Think longer", systemImage: "brain") {
-                    store.thinkLonger.toggle()
-                    store.play(.toggle)
-                }
-            }
-        } label: {
-            Image(systemName: "plus")
-                .font(.title3.weight(.medium))
-                .frame(width: 18, height: 18)
+    private func openSource() {
+        switch source {
+        case .camera: isUsingCamera = true
+        case .photos: isPickingPhotos = true
+        case .files: isPickingFiles = true
+        case nil: break
         }
-        .menuOrder(.fixed)
-        .tint(.primary)
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
-        .accessibilityLabel("Add files and tools")
+        source = nil
     }
 
     /// Loads one after another, and says which ones couldn't be used.
@@ -114,61 +89,81 @@ struct Composer: View {
 
     // MARK: Writing
 
-    private var field: some View {
+    private var bar: some View {
         @Bindable var store = store
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
             if store.draft.editing != nil {
                 HStack {
                     Label("Edit message", systemImage: "pencil").font(.footnote.weight(.medium)).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Cancel") { store.cancelEditing() }.font(.footnote.weight(.semibold))
+                    Button("Cancel") { store.cancelEditing() }.font(.footnote.weight(.semibold)).foregroundStyle(Color.highlight)
                 }
-                .padding(.top, 12)
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .transition(.opacity)
             }
             if !store.draft.files.isEmpty {
-                AttachmentRow(files: store.draft.files) { store.removeFile($0) }.padding(.top, 12)
+                AttachmentRow(files: store.draft.files) { store.removeFile($0) }
+                    .padding(.horizontal, 8)
+                    .padding(.top, 8)
+                    .transition(.scale(scale: 0.9, anchor: .bottomLeading).combined(with: .opacity))
             }
-            HStack(alignment: .bottom, spacing: 4) {
+            if store.thinkLonger {
+                thinkLongerChip.transition(.scale(scale: 0.7, anchor: .leading).combined(with: .opacity))
+            }
+            HStack(alignment: .bottom, spacing: 0) {
+                Button("Add files and tools", systemImage: "plus") { isAdding = true }
+                    .labelStyle(.iconOnly)
+                    .font(.title3.weight(.medium))
+                    .frame(width: 46, height: 46)
+                    .contentShape(.circle)
+                    .buttonStyle(PressableStyle())
                 TextField(dictation.state == .listening ? "Listening…" : "Ask anything", text: $store.draft.text, axis: .vertical)
                     .lineLimit(1...7)
                     .focused($isFocused)
-                    .padding(.vertical, 13)
+                    .padding(.vertical, 12)
                     .accessibilityLabel("Message")
                     .accessibilityIdentifier("message")
                     .submitLabel(.return)
                 microphone
-            }
-            if store.thinkLonger {
-                Button { store.thinkLonger = false; store.play(.toggle) } label: {
-                    Label("Think longer", systemImage: "brain")
-                        .font(.footnote.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.highlight.opacity(0.18), in: .capsule)
-                        .foregroundStyle(Color.highlight)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Turn off Think longer")
-                .padding(.bottom, 10)
+                if let action { actionButton(action).transition(.scale(scale: 0.3).combined(with: .opacity)) }
             }
         }
-        .padding(.leading, 18)
-        .padding(.trailing, 6)
-        .frame(minHeight: 48)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .glassEffectID("field", in: glass)
+        .padding(5)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
+    }
+
+    private var thinkLongerChip: some View {
+        Button { store.thinkLonger = false; store.play(.toggle) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "brain")
+                Text("Think longer")
+                Image(systemName: "xmark").font(.caption2.weight(.bold)).opacity(0.7)
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.highlight)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 32)
+            .background(Color.accentColor.opacity(0.28), in: .capsule)
+            .padding(.vertical, 6)
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressableStyle(scale: 0.95))
+        .accessibilityLabel("Turn off Think longer")
+        .padding(.leading, 6)
     }
 
     private var microphone: some View {
         Button(action: toggleDictation) {
-            Image(systemName: dictation.state == .idle ? "microphone" : "microphone.fill")
-                .symbolEffect(.variableColor.iterative, isActive: dictation.state == .listening)
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(dictation.state == .idle ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.highlight))
-                .frame(width: 40, height: 48)
+            MicrophoneIcon()
+                .frame(height: 22)
+                .foregroundStyle(dictation.state == .idle ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.highlight))
+                .opacity(dictation.state == .preparing ? 0.5 : 1)
+                .frame(width: 44, height: 46)
+                .background { if dictation.state == .listening { ListeningRings().transition(.opacity) } }
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityLabel(dictation.state == .idle ? "Voice typing" : "Stop voice typing")
     }
 
@@ -199,22 +194,90 @@ struct Composer: View {
                 store.stop()
             } else {
                 dictation.cancel()
-                withAnimation(.snappy) { store.send() }
+                withAnimation(.smooth) { store.send() }
                 // Makes room for the reply. On an iPad there's plenty.
                 if UIDevice.current.userInterfaceIdiom == .phone { isFocused = false }
             }
         } label: {
             Image(systemName: action == .stop ? "stop.fill" : "arrow.up")
-                .font(.title3.weight(.semibold))
+                .font(.system(size: action == .stop ? 15 : 19, weight: .bold))
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(colorScheme == .dark ? .black : .white)
-                .frame(width: 48, height: 48)
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(Color.accentColor, in: .circle)
+                .overlay { if action == .stop { SpinningArc().transition(.opacity) } }
+                .frame(width: 46, height: 46)
                 .contentShape(.circle)
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.tint(.primary).interactive(), in: .circle)
-        .glassEffectID("action", in: glass)
+        .buttonStyle(PressableStyle(scale: 0.86))
         .keyboardShortcut(action == .stop ? "." : .return, modifiers: .command)
         .accessibilityLabel(action == .stop ? "Stop reply" : "Send message")
+    }
+}
+
+/// What can be added to a message. A sheet, so there's room for big buttons.
+private struct AddSheet: View {
+    enum Source { case camera, photos, files }
+
+    @Binding var source: Source?
+    @Environment(ChatStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var height: CGFloat = 230
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    if CameraPicker.isAvailable { tile("Camera", symbol: "camera", for: .camera) }
+                    tile("Photos", symbol: "photo.on.rectangle", for: .photos)
+                    tile("Files", symbol: "folder", for: .files)
+                }
+                Button {
+                    store.thinkLonger.toggle()
+                    store.play(.toggle)
+                    dismiss()
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "brain").font(.title3).foregroundStyle(Color.highlight).frame(width: 30)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Think longer").font(.body.weight(.semibold))
+                            Text("Slower, but better at hard questions").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        if store.thinkLonger { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Color.highlight) }
+                    }
+                    .padding(16)
+                    .background(.fill.tertiary, in: .rect(cornerRadius: 22))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(PressableStyle(scale: 0.97))
+                .accessibilityLabel(store.thinkLonger ? "Turn off Think longer" : "Think longer")
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 30)
+            .padding(.bottom, 14)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func tile(_ title: LocalizedStringKey, symbol: String, for source: Source) -> some View {
+        Button {
+            self.source = source
+            dismiss()
+        } label: {
+            VStack(spacing: 10) {
+                Image(systemName: symbol).font(.title2).foregroundStyle(Color.highlight).frame(height: 28)
+                Text(title).font(.subheadline.weight(.medium))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .background(.fill.tertiary, in: .rect(cornerRadius: 22))
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressableStyle(scale: 0.95))
     }
 }

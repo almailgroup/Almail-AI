@@ -63,7 +63,7 @@ struct AskWidget: Widget {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Ask Almail AI")
             .containerBackground(for: .widget) {
-                LinearGradient(colors: [Color(white: 0.16), Color(white: 0.02)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Color(red: 0.004, green: 0.337, blue: 0.31), .black], startPoint: .top, endPoint: .bottom)
             }
         }
     }

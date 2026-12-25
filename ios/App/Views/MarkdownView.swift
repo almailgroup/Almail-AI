@@ -3,20 +3,27 @@ import SwiftUI
 /// A reply, laid out as headings, lists, tables, code and math.
 struct MarkdownView: View {
     var markdown: String
+    /// Still being written.
+    var isArriving = false
 
     var body: some View {
         BlocksView(blocks: Markdown.blocks(markdown))
+            .environment(\.isArriving, isArriving)
             .textSelection(.enabled)
     }
 }
 
 private struct BlocksView: View {
     var blocks: [MarkdownBlock]
-    var spacing: CGFloat = 13
+    var spacing: CGFloat = 14
+    @Environment(\.isArriving) private var isArriving
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { BlockView(block: $0.element) }
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                // Only the last one is still growing.
+                BlockView(block: block).environment(\.isArriving, isArriving && index == blocks.count - 1)
+            }
         }
     }
 }
@@ -27,13 +34,13 @@ private struct BlockView: View {
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            Text(InlineText.styled(text))
+            ArrivingText(InlineText.styled(text))
                 .font([Font.title2, .title3, .headline][min(level, 3) - 1].weight(.semibold))
                 .padding(.top, 4)
                 .modifier(WholeText())
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
-            Text(InlineText.styled(text)).lineSpacing(3).modifier(WholeText())
+            ArrivingText(InlineText.styled(text)).lineSpacing(4.5).modifier(WholeText())
         case .code(let language, let text):
             CodeView(language: language, text: text)
         case .math(let tex):
@@ -68,14 +75,15 @@ private struct WholeText: ViewModifier {
 
 private struct ListView: View {
     var items: [MarkdownItem]
+    @Environment(\.isArriving) private var isArriving
     @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
                     marker(item.marker).textSelection(.disabled)
-                    BlocksView(blocks: item.blocks, spacing: 7)
+                    BlocksView(blocks: item.blocks, spacing: 7).environment(\.isArriving, isArriving && index == items.count - 1)
                 }
                 // VoiceOver reads the number and its line together, but goes through longer items part by part.
                 .accessibilityElement(children: item.blocks.count == 1 ? .combine : .contain)
@@ -112,8 +120,8 @@ private struct CodeView: View {
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }
-        .background(.fill.quaternary, in: .rect(cornerRadius: 16))
-        .clipShape(.rect(cornerRadius: 16))
+        .background(Color.card.opacity(0.85), in: .rect(cornerRadius: 18))
+        .clipShape(.rect(cornerRadius: 18))
         .environment(\.layoutDirection, .leftToRight)
     }
 }
@@ -144,7 +152,7 @@ private struct TableView: View {
                 LinearGradient(colors: [.black, isCutOff ? .clear : .black], startPoint: .leading, endPoint: .trailing).frame(width: 32)
             }
         }
-        .background(.fill.quaternary, in: .rect(cornerRadius: 16))
+        .background(Color.card.opacity(0.85), in: .rect(cornerRadius: 18))
         // VoiceOver reads a row at a time, with the name of each column.
         .accessibilityHidden(true)
         .overlay {

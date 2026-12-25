@@ -8,8 +8,8 @@ struct AgreeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 8) {
-                    LogoMark().frame(width: 44)
+                VStack(alignment: .leading, spacing: 16) {
+                    LogoMark().frame(height: 52)
                     Text("Before you start").font(.title.bold())
                 }
                 point("paperplane", "Your messages go to Google", "To answer you, your messages, attachments and instructions are sent to Google's Gemini through Almail AI's server.")
@@ -25,8 +25,8 @@ struct AgreeView: View {
             VStack(spacing: 10) {
                 Button("I'm 18 or over, and I agree") { store.agree() }
                     .buttonStyle(.glassProminent)
-                    .foregroundStyle(Color.page)
-                Button("Not now") { dismiss() }.buttonStyle(.glass)
+                    .foregroundStyle(.white)
+                Button("Not now") { dismiss() }.buttonStyle(.glass).tint(.primary)
             }
             .font(.headline)
             .buttonSizing(.flexible)

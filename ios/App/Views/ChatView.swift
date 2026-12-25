@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct ChatView: View {
+    var isSidebarOpen: Bool
+    var toggleSidebar: () -> Void
+
     @Environment(ChatStore.self) private var store
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.colorScheme) private var colorScheme
     @State private var renaming: Chat?
     @State private var newName = ""
@@ -10,15 +12,14 @@ struct ChatView: View {
     var body: some View {
         ZStack {
             if let chat = store.current, !chat.messages.isEmpty {
-                MessageList(chat: chat).id(chat.id)
+                MessageList(chat: chat).id(chat.id).transition(.opacity)
             } else {
-                EmptyChatView()
+                EmptyChatView().transition(.opacity)
             }
         }
         .safeAreaBar(edge: .bottom) { Composer() }
-        .background { Aurora(isDimmed: !isEmpty) }
+        .background { Aurora(mood: isEmpty ? .home : store.liveReply == nil ? .reading : .replying) }
         .navigationBarTitleDisplayMode(.inline)
-        .navigationTitle(isEmpty ? "" : store.current?.title ?? "")
         .toolbar { toolbar }
         .renameAlert($renaming, name: $newName)
     }
@@ -27,6 +28,11 @@ struct ChatView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(action: toggleSidebar) { MenuIcon().frame(minWidth: 30, minHeight: 30) }
+                .tint(.primary)
+                .accessibilityLabel(isSidebarOpen ? "Close sidebar" : "Open sidebar")
+        }
         if isEmpty {
             ToolbarItem(placement: .principal) {
                 // Plain black or white. The bar tints "primary" with what is behind it.
@@ -34,91 +40,96 @@ struct ChatView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    withAnimation(.snappy) { store.isTemporary.toggle() }
+                    withAnimation(.smooth) { store.isTemporary.toggle() }
                     store.play(.toggle)
                 } label: {
                     Label("Temporary chat", systemImage: store.isTemporary ? "eye.slash.fill" : "eye.slash")
                         .contentTransition(.symbolEffect(.replace))
                 }
+                .tint(store.isTemporary ? Color.highlight : .primary)
                 .accessibilityAddTraits(store.isTemporary ? .isSelected : [])
             }
         } else {
-            if let chat = store.current, !chat.temporary {
-                ToolbarItem(placement: .principal) { titleMenu(for: chat) }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("New chat", systemImage: "square.and.pencil") { withAnimation(.snappy) { store.startNewChat() } }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("New chat", systemImage: "square.and.pencil") { withAnimation(.smooth) { store.startNewChat() } }
+                    .tint(.primary)
+                if let chat = store.current, !chat.temporary {
+                    Menu("Chat options", systemImage: "ellipsis") { menu(for: chat) }.tint(.primary)
+                }
             }
         }
-    }
-
-    private func titleMenu(for chat: Chat) -> some View {
-        Menu { menu(for: chat) } label: {
-            HStack(spacing: 5) {
-                Text(chat.title).font(.headline).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-            }
-            // Stays clear of the buttons on either side.
-            .frame(maxWidth: sizeClass == .regular ? 420 : 220)
-            .contentShape(.rect)
-        }
-        .tint(.primary)
-        .accessibilityLabel(chat.title)
-        .accessibilityHint("Chat options")
     }
 
     @ViewBuilder
     private func menu(for chat: Chat) -> some View {
-        ShareLink(item: chat.markdown(you: String(localized: "You")), preview: SharePreview(chat.title))
-        Button(chat.pinned ? "Unpin" : "Pin", systemImage: chat.pinned ? "pin.slash" : "pin") { store.togglePin(chat.id) }
-        Button("Rename", systemImage: "pencil") {
-            newName = chat.title
-            renaming = chat
+        Section(chat.title) {
+            ShareLink(item: chat.markdown(you: String(localized: "You")), preview: SharePreview(chat.title))
+            Button(chat.pinned ? "Unpin" : "Pin", systemImage: chat.pinned ? "pin.slash" : "pin") { store.togglePin(chat.id) }
+            Button("Rename", systemImage: "pencil") {
+                newName = chat.title
+                renaming = chat
+            }
         }
-        Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { store.delete(chat.id) } }
+        Button("Delete", systemImage: "trash", role: .destructive) { withAnimation(.smooth) { store.delete(chat.id) } }
     }
 }
 
-/// A greeting and a few ways to begin.
+/// A greeting, and a few ways to begin just above the message box.
 private struct EmptyChatView: View {
     @Environment(ChatStore.self) private var store
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 28) {
-                VStack(spacing: 10) {
-                    Text(store.isTemporary ? "Temporary chat" : "How can I help?")
-                        .font(.largeTitle.weight(.semibold))
-                    if store.isTemporary {
-                        Text("This chat won't be saved. It's gone when you leave it.").foregroundStyle(.secondary)
-                    }
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 24) {
+                    Spacer(minLength: 0)
+                    greeting
+                    Spacer(minLength: 0)
+                    if !store.isTemporary, store.draft.isEmpty { starters }
                 }
-                .multilineTextAlignment(.center)
-                .contentTransition(.opacity)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 780)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .animation(.smooth, value: store.draft.isEmpty)
+    }
 
-                if !store.isTemporary {
-                    GlassEffectContainer(spacing: 10) {
-                        LazyVGrid(columns: typeSize.isAccessibilitySize ? [GridItem()] : [GridItem(spacing: 10), GridItem()], spacing: 10) {
-                            ForEach(Starter.all) { starter in
-                                Button { begin(with: starter) } label: {
-                                    Label(starter.label, systemImage: starter.symbol)
-                                        .font(.subheadline)
-                                        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-                                }
-                                .buttonStyle(.glass)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: 460)
+    private var greeting: some View {
+        VStack(spacing: 18) {
+            LogoMark().frame(height: 62).shadow(color: .accentColor.opacity(0.55), radius: 24).entrance()
+            VStack(spacing: 8) {
+                Text(store.isTemporary ? "Temporary chat" : "How can I help?")
+                    .font(.title.weight(.bold))
+                    .contentTransition(.opacity)
+                if store.isTemporary {
+                    Text("This chat won't be saved. It's gone when you leave it.").foregroundStyle(.secondary).transition(.opacity)
                 }
             }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical, alignment: .center) { height, _ in height * 0.82 }
+            .multilineTextAlignment(.center)
+            .entrance(delay: 0.08)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var starters: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(Starter.all.enumerated()), id: \.element.id) { index, starter in
+                Button { begin(with: starter) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: starter.symbol).font(.body.weight(.medium)).foregroundStyle(Color.highlight).frame(width: 26)
+                        Text(starter.label).font(.body.weight(.medium))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(PressableStyle(scale: 0.97))
+                .entrance(delay: 0.14 + Double(index) * 0.06)
+            }
+        }
+        .transition(.opacity.combined(with: .offset(y: 14)))
     }
 
     /// Goes before anything already typed, so nothing is lost.

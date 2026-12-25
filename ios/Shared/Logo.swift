@@ -46,24 +46,30 @@ struct Wordmark: View {
     }
 }
 
-/// The letter A on its own, as in the icon.
+/// The mark: an A folded from two ribbons, with a spark. The same shapes as the app's icon.
 struct LogoMark: View {
     private struct Outline: Shape {
-        func path(in rect: CGRect) -> Path { outline(Logo.mark, in: Logo.markBox, fitting: rect) }
+        var data: String
+        func path(in rect: CGRect) -> Path { outline(data, in: Logo.markBox, fitting: rect) }
     }
 
     var body: some View {
-        Outline()
-            .fill(style: FillStyle(eoFill: true))
-            .aspectRatio(Logo.markBox.width / Logo.markBox.height, contentMode: .fit)
-            .accessibilityHidden(true)
+        ZStack {
+            Outline(data: Logo.markLeft)
+            Outline(data: Logo.markSpark)
+            Outline(data: Logo.markRight)
+                .fill(LinearGradient(colors: [Color(red: 0.25, green: 0.80, blue: 0.73), Color(red: 0.004, green: 0.475, blue: 0.435)], startPoint: .top, endPoint: .bottom))
+        }
+        .aspectRatio(Logo.markBox.width / Logo.markBox.height, contentMode: .fit)
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityHidden(true)
     }
 }
 
-/// Path data shared with the website's logo.
+/// The wordmark is shared with the website.
 private enum Logo {
     static let wordmarkBox = CGRect(x: 102, y: 183.7, width: 1942, height: 368)
-    static let markBox = CGRect(x: 102, y: 189, width: 396, height: 337.1)
+    static let markBox = CGRect(x: 176, y: 208, width: 672, height: 624)
     static let wordmark = """
         M 1334.4 186.9 C 1322.9 191.1 1315.6 197.6 1310.6 208 C 1306.2 217.2 1306 233.3 1310.2 242.2 C 1317.6 257.9 1332.7 266.7 1350.9 265.8 C \
         1393.1 263.7 1405 207.7 1367.2 188.9 C 1358.7 184.7 1343.2 183.7 1334.4 186.9 M 274.9 189.7 L 268.3 190.1 185.1 357.1 C 139.4 448.9 102 \
@@ -98,12 +104,16 @@ private enum Logo {
         1312.2 408.8 M 1126.3 430.1 C 1108.2 433.1 1098 442.7 1098 456.8 C 1098 472.4 1113.4 482 1138.5 482 C 1174.5 482 1203 462 1209.5 432.3 L \
         1210.2 429 1170.8 429.1 C 1149.2 429.2 1129.2 429.6 1126.3 430.1
         """
-    static let mark = """
-        M 274.9 189.7 L 268.3 190.1 185.1 357.1 C 139.4 448.9 102 524.5 102 525 C 102 525.6 118.3 525.9 143.2 525.7 L 184.4 525.5 199.6 495 L 214.7 \
-        464.5 237.6 464 C 250.2 463.7 289.2 463.7 324.4 464 L 388.2 464.5 394.2 478 C 397.4 485.4 403 498 406.5 506 C 410 514 413.4 521.8 413.9 \
-        523.3 L 415 526.1 456.5 525.9 C 479.3 525.8 498 525.4 498 525 C 498 523.8 493.3 512.9 476 473.5 C 443.1 398.8 439.3 390.2 428.3 366 C 413.8 \
-        334.3 389.3 279.7 373.2 243.5 C 371.3 239.1 365.7 226.9 361 216.4 C 356.2 205.9 351.7 195.8 351 193.8 C 349.7 190.4 349.5 190.2 343.7 189.6 \
-        C 337.7 189 287.4 189.1 274.9 189.7 M 297.7 294.6 C 292.9 304.5 279.8 331.2 268.6 354 L 248.2 395.5 276.2 395.8 C 291.6 395.9 316.5 395.9 \
-        331.5 395.8 L 358.9 395.5 351.9 379.5 C 348 370.7 342 357 338.5 349 C 327.1 322.7 313.4 291.6 309.9 284.1 L 306.5 276.7 297.7 294.6
+    static let markLeft = """
+        M 394.8 317.4 C 396.5 332.8 401.3 347.7 408.8 361.3 L 499.4 524.3 L 355.9 782.6 C 330.2 828.9 271.7 845.6 225.4 819.9 C 179.1 794.2 \
+        162.4 735.7 188.1 689.4
+        """
+    static let markRight = """
+        M 428.1 350.6 C 402.4 304.3 419.1 245.8 465.4 220.1 C 511.7 194.4 570.2 211.1 595.9 257.4 L 835.9 689.4 C 861.6 735.7 844.9 794.2 \
+        798.6 819.9 C 752.3 845.6 693.8 828.9 668.1 782.6
+        """
+    static let markSpark = """
+        M 512 638 C 521.2 702.4 539.6 720.8 604 730 C 539.6 739.2 521.2 757.6 512 822 C 502.8 757.6 484.4 739.2 420 730 C 484.4 720.8 502.8 \
+        702.4 512 638
         """
 }
