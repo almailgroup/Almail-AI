@@ -28,7 +28,7 @@ struct ChatView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button(action: toggleSidebar) { MenuIcon().frame(minWidth: 30, minHeight: 30) }
+            Button(action: toggleSidebar) { MenuIcon().foregroundStyle(Color.primary).frame(minWidth: 30, minHeight: 30) }
                 .tint(.primary)
                 .accessibilityLabel(isSidebarOpen ? "Close sidebar" : "Open sidebar")
         }
@@ -98,7 +98,7 @@ private struct EmptyChatView: View {
 
     private var greeting: some View {
         VStack(spacing: 18) {
-            LogoMark().frame(height: 64).foregroundStyle(Color.ink).entrance()
+            LogoTile(size: 88).entrance()
             VStack(spacing: 8) {
                 Text(store.isTemporary ? "Temporary chat" : "How can I help?")
                     .font(.title.weight(.bold))

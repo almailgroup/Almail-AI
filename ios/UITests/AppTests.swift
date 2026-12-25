@@ -252,6 +252,9 @@ final class AppTests: XCTestCase {
         try audit([.elementDetection, .hitRegion, .sufficientElementDescription, .trait])
         send("coffee")
         see("Enjoy your")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard hides the reply")
+        }
         try audit([.hitRegion, .sufficientElementDescription, .trait])
     }
 

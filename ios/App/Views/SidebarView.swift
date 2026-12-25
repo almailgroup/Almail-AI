@@ -69,7 +69,7 @@ struct SidebarView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .trailing)))
             } else {
                 HStack(spacing: 11) {
-                    LogoMark().frame(height: 26)
+                    LogoTile(size: 38)
                     Wordmark().frame(height: 15)
                 }
                 .foregroundStyle(Color.ink)
@@ -218,6 +218,8 @@ struct SidebarView: View {
             Button("Delete", systemImage: "trash", role: .destructive) { withAnimation(.smooth) { store.delete(chat.id) } }
         }
         .transition(.opacity.combined(with: .move(edge: .leading)))
+        // Without this, the menu keeps saying "Pin" after the chat is pinned.
+        .id("\(chat.id) \(chat.pinned) \(chat.title)")
     }
 
     // MARK: Search

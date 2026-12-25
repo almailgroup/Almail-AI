@@ -156,7 +156,7 @@ struct Composer: View {
         Button(action: toggleDictation) {
             MicrophoneIcon()
                 .frame(height: 22)
-                .foregroundStyle(dictation.state == .idle ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.highlight))
+                .foregroundStyle(dictation.state == .idle ? Color.primary : .highlight)
                 .opacity(dictation.state == .preparing ? 0.5 : 1)
                 .frame(width: 44, height: 46)
                 .background { if dictation.state == .listening { ListeningRings().transition(.opacity) } }
@@ -193,9 +193,13 @@ struct Composer: View {
                 store.stop()
             } else {
                 dictation.cancel()
-                withAnimation(.smooth) { store.send() }
                 // Makes room for the reply. On an iPad there's plenty.
-                if UIDevice.current.userInterfaceIdiom == .phone { isFocused = false }
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    isFocused = false
+                    // The first message also swaps the screen, and then the line above isn't enough.
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+                withAnimation(.smooth) { store.send() }
             }
         } label: {
             Image(systemName: action == .stop ? "stop.fill" : "arrow.up")

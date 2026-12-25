@@ -44,7 +44,7 @@ struct AskWidget: Widget {
                 if family == .accessoryCircular {
                     ZStack {
                         AccessoryWidgetBackground()
-                        LogoMark().frame(width: 26).widgetAccentable()
+                        LogoMark().frame(width: 30).widgetAccentable()
                     }
                 } else {
                     VStack(alignment: .leading) {
