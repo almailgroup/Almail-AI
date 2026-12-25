@@ -196,6 +196,8 @@ final class AppTests: XCTestCase {
     func testProblems() {
         launch()
         XCTAssertTrue(message.waitForExistence(timeout: 20))
+        // The room beside a suggestion isn't part of it.
+        XCTAssertLessThan(app.buttons["Write an email"].frame.maxX, app.frame.width * 0.7)
         checkTapHidesKeyboard()
         send("offline")
         see("Couldn't reach Almail AI")
@@ -267,6 +269,7 @@ final class AppTests: XCTestCase {
         launch(theme: "light", more: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         see("How can I help?")
         checkMessageBar()
+        XCTAssertLessThan(app.buttons["Write an email"].frame.maxX, app.frame.width, "It doesn't fit")
         snap("25 Home, large text")
         send("coffee")
         see("Enjoy your")

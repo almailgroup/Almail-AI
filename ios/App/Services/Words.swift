@@ -5,15 +5,15 @@ struct Starter: Identifiable {
     let label: String
     /// Placed in the message box, for the person to finish.
     let start: String
-    let symbol: String
+    let icon: LineIcon
     var id: String { label }
 
     static var all: [Starter] {
         [
-            Starter(label: String(localized: "Write an email"), start: String(localized: "Write a short email to "), symbol: "envelope"),
-            Starter(label: String(localized: "Explain a topic"), start: String(localized: "Explain in simple terms: "), symbol: "lightbulb"),
-            Starter(label: String(localized: "Summarize a text"), start: String(localized: "Summarize the key points of this:\n\n"), symbol: "text.alignleft"),
-            Starter(label: String(localized: "Review code"), start: String(localized: "Review this code and point out any problems:\n\n"), symbol: "chevron.left.forwardslash.chevron.right"),
+            Starter(label: String(localized: "Write an email"), start: String(localized: "Write a short email to "), icon: .mail),
+            Starter(label: String(localized: "Explain a topic"), start: String(localized: "Explain in simple terms: "), icon: .idea),
+            Starter(label: String(localized: "Summarize a text"), start: String(localized: "Summarize the key points of this:\n\n"), icon: .page),
+            Starter(label: String(localized: "Review code"), start: String(localized: "Review this code and point out any problems:\n\n"), icon: .code),
         ]
     }
 }

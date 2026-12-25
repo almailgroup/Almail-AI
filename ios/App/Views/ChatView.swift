@@ -122,17 +122,19 @@ private struct EmptyChatView: View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(Starter.all.enumerated()), id: \.element.id) { index, starter in
                 Button { begin(with: starter) } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: starter.symbol).font(.body.weight(.medium)).foregroundStyle(Color.highlight).frame(width: 26)
+                    // Only as wide as its words, so a tap beside them does nothing.
+                    HStack(spacing: 13) {
+                        IconTile(icon: starter.icon)
                         Text(starter.label).font(.body.weight(.medium))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                    .frame(minHeight: 50)
                     .contentShape(.rect)
                 }
                 .buttonStyle(PressableStyle(scale: 0.97))
                 .entrance(delay: 0.14 + Double(index) * 0.06)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .transition(.opacity.combined(with: .offset(y: 14)))
     }
 

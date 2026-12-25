@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Draws an outline written as SVG path data: M, L and C with absolute numbers.
-private func outline(_ data: String, in box: CGRect, fitting rect: CGRect) -> Path {
+func outline(_ data: String, in box: CGRect, fitting rect: CGRect) -> Path {
     var path = Path()
     var numbers: [CGFloat] = []
     var command = "M"
