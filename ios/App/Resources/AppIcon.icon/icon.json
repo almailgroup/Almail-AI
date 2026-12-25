@@ -16,8 +16,8 @@
     {
       "layers": [
         {
-          "image-name": "right.svg",
-          "name": "right",
+          "image-name": "core.svg",
+          "name": "core",
           "glass": false,
           "fill-specializations": [
             {
@@ -34,8 +34,8 @@
           ]
         },
         {
-          "image-name": "left.svg",
-          "name": "left",
+          "image-name": "frame.svg",
+          "name": "frame",
           "glass": false,
           "fill-specializations": [
             {
