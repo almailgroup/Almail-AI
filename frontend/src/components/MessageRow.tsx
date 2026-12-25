@@ -165,7 +165,7 @@ function Waiting({ chatId, longer }: { chatId: string; longer?: boolean }) {
   const now = useNow(Boolean(progress));
   if (!progress) return null;
   const seconds = Math.floor((now - progress.since) / 1000);
-  const label = longer && progress.state !== "calculating" ? t.thinkingLonger : t.progress[progress.state] ?? t.progress.waiting;
+  const label = longer && progress.state !== "calculating" && progress.state !== "searching" ? t.thinkingLonger : t.progress[progress.state] ?? t.progress.waiting;
   return (
     <p className="waiting">
       <span>{label}</span>

@@ -55,6 +55,7 @@ After `npm run deploy`, commit and push to `main` to publish.
   dropping them anywhere on the page
 - Copied replies paste into Word, Outlook and Excel with real tables
 - Voice typing in English, Arabic or the browser's language, where supported
+- Searches the web when a question needs it, with links to the pages it used
 - Think longer, for harder questions, which can also calculate exact answers
 - Chats you can search, pin, rename, download and delete, with undo
 - Temporary chats that are never saved
@@ -79,11 +80,16 @@ There are no accounts yet.
 3. Under **Settings › Variables and Secrets**, check there's a secret named
    `GEMINI_API_KEY`. Get a key from [Google AI Studio](https://aistudio.google.com/apikey).
    Never put it in this repository, which is public.
-4. For exact limits, create a D1 database under **Storage & Databases** and add
+4. To search the whole web, get a free key from [Tavily](https://app.tavily.com)
+   (1,000 searches a month, no card) and add it as a secret named
+   `TAVILY_API_KEY`. Without it, or once the month's searches are used up, only
+   Wikipedia is searched.
+5. For exact limits, create a D1 database under **Storage & Databases** and add
    it to the Worker under **Bindings**, with the variable name `DB`. The Worker
    sets up its own table. Without it the limits are only approximate.
-5. To check that it's the latest version, open the Worker's address in a
-   browser. It should say `"version":4`.
+6. To check that it's the latest version, open the Worker's address in a
+   browser. It should say `"version":5`, and `"search":"web"` if the
+   Tavily key is in place.
 
 If `worker.js` changes, repeat steps 1 and 2. The site works with older versions
 while you do. The iPhone app needs version 2 or later.
@@ -108,7 +114,8 @@ Worth knowing:
 - The Worker only answers this site, but someone determined can imitate it. The
   limits are what protect the key. Sign-in would be stronger.
 - On Gemini's free tier, Google may use messages to improve its products and
-  people may review them. Settings tells visitors this.
+  people may review them. The words of a web search go to Tavily or Wikipedia.
+  Settings tells visitors this.
 - Google's terms need the paid tier for visitors in the EEA, UK or Switzerland,
   and say the API is for adults and for professional or business use.
 
@@ -122,7 +129,7 @@ answers with one JSON object per line:
 | Line | Meaning |
 | :-- | :-- |
 | `{"type":"start","left":59}` | It's working on it, and how many messages are left today |
-| `{"type":"status","state":"…"}` | What it's doing: `waiting`, `thinking` or `calculating` |
+| `{"type":"status","state":"…"}` | What it's doing: `waiting`, `thinking`, `searching` or `calculating` |
 | `{"type":"text","text":"…"}` | The next piece of the reply, in Markdown |
 | `{"type":"done","model":"…"}` | The reply is complete, and which model wrote it |
 | `{"type":"error","code":"…"}` | It couldn't finish |

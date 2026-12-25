@@ -1,7 +1,7 @@
 export type Role = "user" | "assistant";
 export type Tool = "think";
 /** What the AI is doing before it writes. */
-export type Progress = "waiting" | "thinking" | "calculating";
+export type Progress = "waiting" | "thinking" | "calculating" | "searching";
 
 /** What went wrong with a reply. The words for each are in src/i18n. */
 export type ReplyProblem =

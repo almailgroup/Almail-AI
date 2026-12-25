@@ -56,7 +56,7 @@ export const en = {
   stopReply: "Stop reply",
   toBottom: "Scroll to latest message",
 
-  progress: { waiting: "Thinking", thinking: "Thinking", calculating: "Calculating" } satisfies Record<Progress, string>,
+  progress: { waiting: "Thinking", thinking: "Thinking", calculating: "Calculating", searching: "Searching the web" } satisfies Record<Progress, string>,
   thinkingLonger: "Thinking longer",
   replying: "Almail AI is replying",
   stopped: "This reply was stopped.",
@@ -112,7 +112,7 @@ export const en = {
   privacy: "Privacy",
   privacyPreview: "No AI is connected yet, so your messages stay in this browser.",
   privacyLive:
-    "Your messages, attachments and instructions are sent to Google's Gemini to get an answer. Google may use them to improve its products, and people may review them, so don't share anything confidential. Your chats are saved only in this browser.",
+    "Your messages, attachments and instructions are sent to Google's Gemini to get an answer. When it searches the web, the search words go to Tavily or Wikipedia. Google may use them to improve its products, and people may review them, so don't share anything confidential. Your chats are saved only in this browser.",
   privacyVoice: "Voice typing is handled by your browser, which may send the sound to its maker.",
   adultsOnly: "Almail AI is for people aged 18 and over.",
 
