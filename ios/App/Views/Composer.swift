@@ -156,7 +156,7 @@ struct Composer: View {
         Button(action: toggleDictation) {
             MicrophoneIcon()
                 .frame(height: 22)
-                .foregroundStyle(dictation.state == .idle ? Color.primary : .highlight)
+                .foregroundStyle(dictation.state == .idle ? Color.ink : .highlight)
                 .opacity(dictation.state == .preparing ? 0.5 : 1)
                 .frame(width: 44, height: 46)
                 .background { if dictation.state == .listening { ListeningRings().transition(.opacity) } }

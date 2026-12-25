@@ -218,8 +218,9 @@ struct SidebarView: View {
             Button("Delete", systemImage: "trash", role: .destructive) { withAnimation(.smooth) { store.delete(chat.id) } }
         }
         .transition(.opacity.combined(with: .move(edge: .leading)))
-        // Without this, the menu keeps saying "Pin" after the chat is pinned.
-        .id("\(chat.id) \(chat.pinned) \(chat.title)")
+        // A row is only drawn anew when this changes. Otherwise its menu keeps saying "Pin" after the chat
+        // is pinned, and a search result looks like the row it replaces, without the words that were found.
+        .id("\(chat.id) \(chat.pinned) \(chat.title) \(match?.snippet ?? "")")
     }
 
     // MARK: Search

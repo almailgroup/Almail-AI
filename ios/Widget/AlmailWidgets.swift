@@ -44,11 +44,11 @@ struct AskWidget: Widget {
                 if family == .accessoryCircular {
                     ZStack {
                         AccessoryWidgetBackground()
-                        LogoMark().frame(height: 42).widgetAccentable()
+                        LogoMark().frame(width: 46).widgetAccentable()
                     }
                 } else {
                     VStack(alignment: .leading) {
-                        LogoMark().frame(height: 78).widgetAccentable()
+                        LogoMark().frame(width: 84).widgetAccentable()
                         Spacer()
                         HStack {
                             Text("Ask anything").font(.headline)

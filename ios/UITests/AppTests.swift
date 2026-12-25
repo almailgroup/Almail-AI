@@ -59,6 +59,11 @@ final class AppTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.6)
     }
 
+    /// The button in the bar. The closed sidebar has one too, and tests can see that.
+    private func startNewChat() {
+        app.navigationBars.buttons["New chat"].firstMatch.tap()
+    }
+
     private func scrollUp() {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
     }
@@ -146,9 +151,11 @@ final class AppTests: XCTestCase {
         let search = app.textFields["search"].firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.typeText("circles")
-        see("100 ml, in circles")
+        // The same words are in the chat beside the sidebar, so this looks for the row.
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "100 ml, in circles")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5), "The result doesn't show what was found")
         snap("11 Search")
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "100 ml, in circles")).firstMatch.tap()
+        result.tap()
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         snap("12 Found in a chat")
 
@@ -173,11 +180,11 @@ final class AppTests: XCTestCase {
         launch()
         send("offline")
         see("Couldn't reach Almail AI")
-        app.buttons["New chat"].firstMatch.tap()
+        startNewChat()
         send("limit")
         see("Try again in 0:")
         snap("14 Limit")
-        app.buttons["New chat"].firstMatch.tap()
+        startNewChat()
         send("cut")
         see("This reply was interrupted.")
         checkAnswerIsOnScreen()
