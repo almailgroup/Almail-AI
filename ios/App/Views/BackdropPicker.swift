@@ -55,9 +55,8 @@ private struct BackdropTile: View {
             .contentShape(.rect)
         }
         .buttonStyle(PressableStyle(scale: 0.95))
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(backdrop.name))
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .task {
             try? await Task.sleep(for: .milliseconds(320 + 50 * order))
             withAnimation(.easeOut(duration: 0.3)) { isReady = true }

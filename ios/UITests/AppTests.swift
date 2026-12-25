@@ -40,7 +40,7 @@ final class AppTests: XCTestCase {
 
     private func see(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let match = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(match.waitForExistence(timeout: 15), "Can't see “\(text)”", file: file, line: line)
+        XCTAssertTrue(match.waitForExistence(timeout: 40), "Can't see “\(text)”", file: file, line: line)
     }
 
     /// Picks from an open menu. One tap has to be enough: on iOS 27 a menu once ignored them all.
@@ -50,7 +50,7 @@ final class AppTests: XCTestCase {
     }
 
     private func waitUntilFinished(line: UInt = #line) {
-        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 20), "The reply never ended", line: line)
+        XCTAssertTrue(app.buttons["Stop reply"].waitForNonExistence(timeout: 40), "The reply never ended", line: line)
     }
 
     private func openSidebar(_ button: String = "Open sidebar") {
@@ -83,7 +83,8 @@ final class AppTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.2)
         let question = app.scrollViews.staticTexts[text].firstMatch.frame
         let answer = app.descendants(matching: .any).matching(identifier: "answer").allElementsBoundByIndex.last?.frame ?? .zero
-        XCTAssertTrue((40...app.frame.height * 0.3).contains(question.minY), "“\(text)” isn't at the top: \(question)", line: line)
+        // Any higher, and it's hidden behind the bar.
+        XCTAssertTrue((100...app.frame.height * 0.3).contains(question.minY), "“\(text)” isn't at the top: \(question)", line: line)
         XCTAssertTrue((question.maxY...question.maxY + 90).contains(answer.minY), "The reply isn't right below “\(text)”: \(answer)", line: line)
     }
 

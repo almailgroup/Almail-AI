@@ -17,6 +17,8 @@ struct MessageList: View {
     @State private var room: CGFloat = 0
     /// The question held at the top.
     @State private var pinned: String?
+    /// Whether that question is still where it was put. The end of its reply doesn't move it, only the reader does.
+    @State private var isHeld = false
     /// Whether the last question and its reply need more than one screen.
     @State private var isLastLong = false
     /// Goes up each time a finger moves the page.
@@ -96,9 +98,14 @@ struct MessageList: View {
             if room != new.room { room = new.room }
             if isTall != new.isTall { isTall = new.isTall }
             if isNearEnd != new.isNearEnd { withAnimation(.snappy) { isNearEnd = new.isNearEnd } }
-            if new.isNearEnd || !new.isTall {
+            if isHeld, liveID == nil, old.isNearEnd, new.room < old.room - 100 {
+                // The keyboard came up, and would hide the end of the reply.
+                isHeld = false
+                follow(true)
+                reader.scrollTo(Self.end, anchor: .bottom)
+            } else if new.isNearEnd || !new.isTall {
                 // While a reply is written, it takes a finger to start following.
-                if liveID == nil { follow(true) }
+                if liveID == nil, !isHeld { follow(true) }
             } else if old.height == new.height, old.room == new.room {
                 follow(false)
             } else if isFollowing {
@@ -108,6 +115,7 @@ struct MessageList: View {
         .onScrollPhaseChange { old, new in
             if new == .interacting {
                 drags += 1
+                isHeld = false
                 follow(false)
             } else if new == .idle, old == .interacting || old == .decelerating, isNearEnd, isLastLong || liveID == nil {
                 follow(true)
@@ -120,7 +128,7 @@ struct MessageList: View {
             if let liveID {
                 // A reply that carries on stays where it is.
                 if chat.message(liveID)?.text.isEmpty == true { pin(turns.last?.id, reader) }
-            } else if isNearEnd {
+            } else if isNearEnd, !isHeld {
                 follow(true)
             }
         }
@@ -148,6 +156,7 @@ struct MessageList: View {
     private func latestButton(_ reader: ScrollViewProxy) -> some View {
         Button("Scroll to latest message", systemImage: "arrow.down") {
             store.play(.land)
+            isHeld = false
             follow(true)
             withAnimation(.snappy) { reader.scrollTo(Self.end, anchor: .bottom) }
         }
@@ -167,6 +176,7 @@ struct MessageList: View {
     private func pin(_ turn: String?, _ reader: ScrollViewProxy) {
         guard let turn else { return }
         pinned = turn
+        isHeld = true
         follow(false)
         let drags = drags
         Task {
