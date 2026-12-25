@@ -81,7 +81,9 @@ final class AppTests: XCTestCase {
         let plus = app.buttons["Add files and tools"].frame, microphone = app.buttons["Voice typing"].frame
         XCTAssertEqual(plus.midY, message.frame.midY, accuracy: 1, "The plus isn't level with the text", line: line)
         XCTAssertEqual(microphone.midY, message.frame.midY, accuracy: 1, "The microphone isn't level with the text", line: line)
-        XCTAssertEqual(plus.midX, app.frame.width - microphone.midX, accuracy: 1, "The icons aren't equally far from the ends", line: line)
+        // An iPad keeps the sidebar beside the page.
+        let start: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 320 : 0
+        XCTAssertEqual(plus.midX - start, app.frame.width - microphone.midX, accuracy: 1, "The icons aren't equally far from the ends", line: line)
     }
 
     /// A tap anywhere above the message box puts the keyboard away.
