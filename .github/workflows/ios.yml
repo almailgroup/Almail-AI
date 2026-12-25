@@ -42,6 +42,11 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
+          # A Mac that has just started may not know its simulators yet.
+          for i in $(seq 24); do
+            xcrun simctl list devices "iOS ${{ matrix.version }}" available | grep -q "${{ matrix.device }} (" && break
+            sleep 5
+          done
           xcodebuild build-for-testing -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DESTINATION" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO | tee build.log | xcbeautify --renderer github-actions
       - name: Test the logic

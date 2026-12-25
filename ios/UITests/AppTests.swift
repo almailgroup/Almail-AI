@@ -264,8 +264,10 @@ final class AppTests: XCTestCase {
         app.staticTexts["General"].firstMatch.tap()
         see("Haptics")
         snap("19b General")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.staticTexts["Customize"].firstMatch.tap()
+        app.navigationBars["General"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        // The sidebar behind has one too, so look only in the list of settings.
+        app.collectionViews.staticTexts["Customize"].firstMatch.tap()
         let christmas = app.buttons["Christmas"]
         XCTAssertTrue(christmas.waitForExistence(timeout: 5))
         snap("19c Customize")
