@@ -16,8 +16,8 @@
     {
       "layers": [
         {
-          "image-name": "side.svg",
-          "name": "side",
+          "image-name": "right.svg",
+          "name": "right",
           "glass": false,
           "fill-specializations": [
             {
@@ -34,26 +34,8 @@
           ]
         },
         {
-          "image-name": "top.svg",
-          "name": "top",
-          "glass": false,
-          "fill-specializations": [
-            {
-              "value": {
-                "solid": "srgb:0.16863,0.64706,0.58824,1.00000"
-              }
-            },
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "srgb:0.16863,0.64706,0.58824,1.00000"
-              }
-            }
-          ]
-        },
-        {
-          "image-name": "base.svg",
-          "name": "base",
+          "image-name": "left.svg",
+          "name": "left",
           "glass": false,
           "fill-specializations": [
             {
