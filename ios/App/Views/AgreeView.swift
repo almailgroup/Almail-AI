@@ -14,6 +14,7 @@ struct AgreeView: View {
                 }
                 point("paperplane", "Your messages go to Google", "To answer you, your messages, attachments and instructions are sent to Google's Gemini through Almail AI's server.")
                 point("person.2", "People may read them", "Google may use them to improve its products, and people may review them. Don't share anything confidential.")
+                point("globe", "It can search the web", "When it needs to look something up, its search words go to Tavily or Wikipedia.")
                 point("iphone", "Your chats stay on this device", "They're saved only here, and you can delete them at any time.")
                 point("18.circle", "For adults", "Almail AI is for people aged 18 and over.")
             }

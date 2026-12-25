@@ -108,7 +108,7 @@ struct SidebarView: View {
                     .contentShape(.capsule)
             }
             .buttonStyle(PressableStyle(scale: 0.95))
-            .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
+            .glassEffect(.regular.tint(.brand).interactive(), in: .capsule)
             Spacer()
             RoundButton("Settings", symbol: "gearshape") { page = .settings; store.play(.lift) }
         }
@@ -259,7 +259,7 @@ private struct RowStyle: ButtonStyle {
             .padding(.vertical, 11)
             .background {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.accentColor.opacity(isSelected ? 0.32 : configuration.isPressed ? 0.18 : 0))
+                    .fill(Color.brand.opacity(isSelected ? 0.32 : configuration.isPressed ? 0.18 : 0))
             }
             .contentShape(.rect(cornerRadius: 14))
             .contentShape(.contextMenuPreview, .rect(cornerRadius: 14))
@@ -269,7 +269,7 @@ private struct RowStyle: ButtonStyle {
 
 extension LogoMark {
     /// The logo in colors that stand out on the app's pages, light or dark.
-    static var adaptive: LogoMark { LogoMark(first: .highlight, second: .ink) }
+    static var adaptive: LogoMark { LogoMark(first: .pine, second: .ink) }
 }
 
 /// A round button on glass.

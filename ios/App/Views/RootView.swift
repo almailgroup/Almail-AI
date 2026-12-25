@@ -8,7 +8,7 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var store = store
-        Drawer(isOpen: $isSidebarOpen, onHalfway: { store.play(.halfway) }) {
+        Drawer(isOpen: $isSidebarOpen, onNotch: { store.play($1 ? .halfway : .notch, strength: Float(0.3 + 0.7 * $0)) }) {
             SidebarView(isOpen: isSidebarOpen, onLeave: leaveSidebar)
         } page: {
             NavigationStack {

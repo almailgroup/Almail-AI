@@ -8,6 +8,8 @@ struct MessageView: View, Equatable {
 
     @Environment(ChatStore.self) private var store
     @Environment(Speaker.self) private var speaker
+    /// Whether all of a long question is showing.
+    @State private var isWhole = false
     /// Whether the reply was written while on screen, so its buttons can arrive too.
     @State private var wasLive = false
 
@@ -22,16 +24,32 @@ struct MessageView: View, Equatable {
 
     // MARK: Yours
 
+    /// Cut short, so there's room for its reply on the same screen.
+    private var isLong: Bool { message.text.count > 420 || message.text.count(where: \.isNewline) > 8 }
+
     private var question: some View {
-        VStack(alignment: .trailing, spacing: 6) {
+        let isNew = message.at.timeIntervalSinceNow > -1.5
+        return VStack(alignment: .trailing, spacing: 6) {
             if !message.files.isEmpty { AttachmentRow(files: message.files) }
             if !message.text.isEmpty {
-                Text(message.text)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(message.text).lineLimit(isLong && !isWhole ? 7 : nil)
+                    if isLong {
+                        Button(isWhole ? "Show less" : "Show more") {
+                            store.play(.tap)
+                            withAnimation(.smooth) { isWhole.toggle() }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 32)
+                        .buttonStyle(PressableStyle(scale: 0.97))
+                    }
+                }
                     .environment(\.layoutDirection, PlainText.isRightToLeft(message.text) ? .rightToLeft : .leftToRight)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
                     .foregroundStyle(.white)
                     .background(Color.bubble, in: .rect(cornerRadius: 22))
+                    .snow(on: 22, depth: 9, seed: message.id.unicodeScalars.reduce(0) { $0 + Int($1.value) }, isNew: isNew)
                     .contentShape(.contextMenuPreview, .rect(cornerRadius: 22))
                     .contextMenu { questionMenu }
                     .accessibilityActions { questionMenu }
@@ -46,7 +64,7 @@ struct MessageView: View, Equatable {
         .padding(.leading, 44)
         .frame(maxWidth: .infinity, alignment: .trailing)
         // Just sent.
-        .entrance(when: message.at.timeIntervalSinceNow > -1.5)
+        .entrance(when: isNew)
     }
 
     @ViewBuilder
@@ -63,6 +81,7 @@ struct MessageView: View, Equatable {
         return VStack(alignment: .leading, spacing: 12) {
             if !text.allSatisfy(\.isWhitespace) {
                 MarkdownView(markdown: text, isArriving: live != nil)
+                    .modifier(ReplyCard())
                     .environment(\.layoutDirection, PlainText.isRightToLeft(message.text) ? .rightToLeft : .leftToRight)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("answer")
@@ -70,7 +89,7 @@ struct MessageView: View, Equatable {
             if let live {
                 // It may stop to calculate halfway through as well.
                 if text.allSatisfy(\.isWhitespace) || live.state != nil && typed >= message.text.count {
-                    WaitingView(live: live, isThinkingLonger: message.thinkLonger).entrance()
+                    WaitingView(live: live, isThinkingLonger: message.thinkLonger).entrance(delay: 0.3)
                 }
             } else {
                 ending
@@ -129,6 +148,24 @@ struct MessageView: View, Equatable {
     }
 }
 
+/// Puts a reply on a card of its own, for backgrounds that are too busy to write on.
+private struct ReplyCard: ViewModifier {
+    @Environment(AppSettings.self) private var settings
+
+    func body(content: Content) -> some View {
+        if let card = settings.backdrop.palette.card {
+            content
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                // Light words, whatever the theme.
+                .environment(\.colorScheme, .dark)
+                .background(card, in: .rect(cornerRadius: 22))
+        } else {
+            content
+        }
+    }
+}
+
 /// Counts down if the server said how long to wait.
 private struct RetryButton: View {
     var message: Message
@@ -176,10 +213,11 @@ private struct WaitingView: View {
         .accessibilityLabel(label)
     }
 
-    private var isDeep: Bool { isThinkingLonger || live.state == .calculating }
+    private var isDeep: Bool { isThinkingLonger || live.state == .calculating || live.state == .searching }
 
     private var label: String {
         switch live.state {
+        case .searching: String(localized: "Searching the web")
         case .calculating: String(localized: "Calculating")
         case .waiting: String(localized: "Waiting for a free moment")
         default: isThinkingLonger ? String(localized: "Thinking longer") : String(localized: "Thinking")

@@ -6,7 +6,7 @@ struct SettingsView: View {
             List {
                 Section {
                     NavigationLink { CustomizeView() } label: {
-                        SettingLabel("Customize", detail: "Tell Almail AI how to reply", symbol: "slider.horizontal.3")
+                        SettingLabel("Customize", detail: "Backgrounds, and how Almail AI replies", symbol: "slider.horizontal.3")
                     }
                 }
                 .listRowBackground(Color.card)
@@ -38,13 +38,27 @@ struct SettingsView: View {
     }
 }
 
-/// What Almail AI should know, and how it should reply.
+/// How the app looks, what Almail AI should know, and how it should reply.
 struct CustomizeView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(ChatStore.self) private var store
 
     var body: some View {
         @Bindable var settings = settings
         List {
+            Section("Background") {
+                BackdropPicker()
+                    .padding(6)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            Section {
+                Toggle("Moving background", isOn: $settings.movingBackground)
+                    .disabled(settings.backdrop == .plain)
+                    .onChange(of: settings.movingBackground) { store.play(settings.movingBackground ? .on : .off) }
+                    .listRowBackground(Color.card)
+            }
             Section {
                 TextField("For example: I run a small shop. Keep answers short.", text: $settings.instructions, axis: .vertical)
                     .lineLimit(6...14)
@@ -73,12 +87,15 @@ private struct GeneralView: View {
                     Text("Light").tag(Theme.light)
                     Text("Dark").tag(Theme.dark)
                 }
-                Toggle("Moving background", isOn: $settings.movingBackground)
-                Toggle("Haptics", isOn: $settings.haptics)
+                Picker("Haptics", selection: $settings.haptics) {
+                    Text("Off").tag(HapticLevel.off)
+                    Text("Soft").tag(HapticLevel.soft)
+                    Text("Strong").tag(HapticLevel.strong)
+                }
             }
             .listRowBackground(Color.card)
             .onChange(of: settings.theme) { store.play(.tap) }
-            // Shows what was turned on.
+            // Shows what was chosen.
             .onChange(of: settings.haptics) { store.play(.think) }
             Section {
                 Button {
@@ -135,7 +152,7 @@ private struct PrivacyView: View {
                     .listRowBackground(Color.card)
             } footer: {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Your messages, attachments and instructions are sent to Google's Gemini to get an answer. Google may use them to improve its products, and people may review them, so don't share anything confidential. Your chats are saved only on this device.")
+                    Text("Your messages, attachments and instructions are sent to Google's Gemini to get an answer. When it searches the web, the search words go to Tavily or Wikipedia. Google may use your messages to improve its products, and people may review them, so don't share anything confidential. Your chats are saved only on this device.")
                     Text("Almail AI is for people aged 18 and over.")
                 }
                 .padding(.top, 6)

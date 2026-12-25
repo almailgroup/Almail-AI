@@ -146,6 +146,7 @@ struct Composer: View {
         }
         .padding(5)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
+        .snow(on: 28, depth: 7, seed: 8)
     }
 
     /// Ideas take the prompt's place in a chat that hasn't begun.
@@ -169,7 +170,7 @@ struct Composer: View {
             .foregroundStyle(Color.highlight)
             .padding(.horizontal, 12)
             .frame(minHeight: 32)
-            .background(Color.accentColor.opacity(0.28), in: .capsule)
+            .background(Color.brand.opacity(0.28), in: .capsule)
             .padding(.vertical, 6)
             .contentShape(.rect)
         }
@@ -233,7 +234,7 @@ struct Composer: View {
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
-                .background(Color.accentColor, in: .circle)
+                .background(Color.brand, in: .circle)
                 .overlay { if action == .stop { SpinningArc().transition(.opacity) } }
                 .frame(width: 46, height: rowHeight)
                 .contentShape(.circle)

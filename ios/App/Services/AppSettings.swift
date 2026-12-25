@@ -13,6 +13,20 @@ enum Theme: String, CaseIterable, Identifiable {
     }
 }
 
+/// How strongly haptics are felt.
+enum HapticLevel: String, CaseIterable, Identifiable {
+    case off, soft, strong
+
+    var id: Self { self }
+    var strength: Float {
+        switch self {
+        case .off: 0
+        case .soft: 0.5
+        case .strong: 1
+        }
+    }
+}
+
 /// What the person has chosen. Kept on the device.
 @MainActor @Observable
 final class AppSettings {
@@ -21,7 +35,8 @@ final class AppSettings {
     var theme: Theme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     var instructions: String { didSet { defaults.set(instructions, forKey: "instructions") } }
     var movingBackground: Bool { didSet { defaults.set(movingBackground, forKey: "movingBackground") } }
-    var haptics: Bool { didSet { defaults.set(haptics, forKey: "haptics") } }
+    var backdrop: Backdrop { didSet { defaults.set(backdrop.rawValue, forKey: "backdrop") } }
+    var haptics: HapticLevel { didSet { defaults.set(haptics.rawValue, forKey: "hapticLevel") } }
     /// "en", "ar" or another language. Nil follows the app's language.
     var voiceLanguage: String? { didSet { defaults.set(voiceLanguage, forKey: "voiceLanguage") } }
     /// Whether the person has agreed to send messages to Google's Gemini.
@@ -35,7 +50,10 @@ final class AppSettings {
         theme = defaults.string(forKey: "theme").flatMap(Theme.init) ?? .dark
         instructions = defaults.string(forKey: "instructions") ?? ""
         movingBackground = defaults.object(forKey: "movingBackground") == nil || defaults.bool(forKey: "movingBackground")
-        haptics = defaults.object(forKey: "haptics") == nil || defaults.bool(forKey: "haptics")
+        backdrop = defaults.string(forKey: "backdrop").flatMap(Backdrop.init) ?? .aurora
+        // Before there were levels, haptics were on or off.
+        let wasOff = defaults.object(forKey: "haptics") != nil && !defaults.bool(forKey: "haptics")
+        haptics = defaults.string(forKey: "hapticLevel").flatMap(HapticLevel.init) ?? (wasOff ? .off : .strong)
         voiceLanguage = defaults.string(forKey: "voiceLanguage")
         hasAgreed = defaults.bool(forKey: "hasAgreed")
         visitor = defaults.string(forKey: "visitor") ?? UUID().uuidString.lowercased()

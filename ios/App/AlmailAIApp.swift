@@ -12,10 +12,11 @@ struct AlmailAIApp: App {
                 .environment(store)
                 .environment(store.settings)
                 .environment(speaker)
-                .tint(.accentColor)
+                .tint(Color.brand)
         }
         .onChange(of: scenePhase) {
-            if scenePhase != .active { store.saveEverything() }
+            if scenePhase == .active { HapticPlayer.wake() } else { store.saveEverything() }
+            if scenePhase == .background { HapticPlayer.rest() }
         }
     }
 }

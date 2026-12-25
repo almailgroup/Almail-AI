@@ -60,22 +60,23 @@ struct ShimmeringText: View {
     }
 }
 
-/// A drop of the aurora that swirls while a reply is on its way.
+/// A drop of color that swirls while a reply is on its way.
 struct Orb: View {
     /// Adds sparks that circle around it, for work that takes longer.
     var isDeep = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let colors = [Color(red: 0.75, green: 1, blue: 0.95), Color(red: 0.2, green: 0.85, blue: 0.76), Color(red: 0, green: 0.2, blue: 0.18)]
-
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+        // In the colors of the background.
+        let brand = Color.brand
+        let colors: [Color] = [Color.white.mix(with: brand, by: 0.2), Color.highlight, brand.mix(with: .black, by: 0.6)]
+        return TimelineView(.animation(minimumInterval: 1 / 30)) { context in
             let time = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000) * (reduceMotion ? 0.35 : 1)
             ZStack {
-                Canvas { canvas, size in Self.swirl(canvas, size: size, time: time) }
+                Canvas { canvas, size in Self.swirl(canvas, size: size, time: time, base: brand, colors: colors) }
                     .frame(width: 18, height: 18)
                     .scaleEffect(1 + 0.1 * sin(time * 3.2))
-                    .shadow(color: .accentColor.opacity(0.7), radius: 5 + 2 * sin(time * 3.2))
+                    .shadow(color: brand.opacity(0.7), radius: 5 + 2 * sin(time * 3.2))
                 if isDeep {
                     ForEach(0..<3) { index in
                         let angle = time * 2.4 + Double(index) * 2.1
@@ -92,11 +93,11 @@ struct Orb: View {
         .accessibilityHidden(true)
     }
 
-    private static func swirl(_ canvas: GraphicsContext, size: CGSize, time: Double) {
+    private static func swirl(_ canvas: GraphicsContext, size: CGSize, time: Double, base: Color, colors: [Color]) {
         var canvas = canvas
         let square = Path(CGRect(origin: .zero, size: size))
         canvas.clip(to: Path(ellipseIn: CGRect(origin: .zero, size: size)))
-        canvas.fill(square, with: .color(.accentColor))
+        canvas.fill(square, with: .color(base))
         for (index, color) in colors.enumerated() {
             let angle = time * (1.5 + Double(index) * 0.45) + Double(index) * 2.1
             let center = CGPoint(x: size.width * (0.5 + 0.3 * cos(angle)), y: size.height * (0.5 + 0.3 * sin(angle * 1.2)))
@@ -141,7 +142,7 @@ struct ArrivingText: View {
 
     var body: some View {
         if isArriving {
-            Text(text).textRenderer(TypingRenderer(isRightToLeft: direction == .rightToLeft)).textSelection(.disabled)
+            Text(text).textRenderer(TypingRenderer(isRightToLeft: direction == .rightToLeft, color: .highlight)).textSelection(.disabled)
         } else {
             Text(text)
         }
@@ -150,6 +151,7 @@ struct ArrivingText: View {
 
 private struct TypingRenderer: TextRenderer {
     var isRightToLeft: Bool
+    var color: Color
 
     /// Room for the dot when a line is full.
     var displayPadding: EdgeInsets { EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18) }
@@ -162,7 +164,7 @@ private struct TypingRenderer: TextRenderer {
         let size = bounds.ascent * 0.72
         let x = isRightToLeft ? rect.minX - 5 - size : rect.maxX + 5
         let dot = CGRect(x: x, y: rect.minY + bounds.ascent * 0.62 - size / 2, width: size, height: size)
-        context.fill(Path(ellipseIn: dot), with: .color(.highlight))
+        context.fill(Path(ellipseIn: dot), with: .color(color))
     }
 }
 

@@ -97,9 +97,10 @@ final class ChatStore {
         set { drafts[currentID ?? Self.newChat] = newValue }
     }
 
-    func play(_ haptic: Haptic) {
-        guard settings.haptics else { return }
-        Task { await HapticPlayer.shared.play(haptic) }
+    func play(_ haptic: Haptic, strength: Float = 1) {
+        let strength = strength * settings.haptics.strength
+        guard strength > 0 else { return }
+        Task { await HapticPlayer.shared.play(haptic, strength: strength) }
     }
 
     // MARK: Moving around
@@ -225,14 +226,21 @@ final class ChatStore {
             var lastSave = Date.distantPast
             var hasStarted = false
             let typing = Task { await typeOut(answer, in: id) }
+            let heartbeat = Task { await beat(while: answer, in: id) }
+            defer { heartbeat.cancel() }
             do {
                 for try await event in assistant.reply(to: request) {
                     guard !Task.isCancelled else { return }
                     switch event {
                     case .start(let left): messagesLeft = left
-                    case .status(let state): live[id]?.state = state
+                    case .status(let state):
+                        if state == .searching, live[id]?.state != .searching, isWatched(id) { play(.searching) }
+                        live[id]?.state = state
                     case .text(let text):
-                        if !hasStarted { play(.replyStarted) }
+                        if !hasStarted {
+                            heartbeat.cancel()
+                            if isWatched(id) { play(.replyStarted) }
+                        }
                         hasStarted = true
                         if live[id]?.state != nil { live[id]?.state = nil }
                         change(id, save: false) { $0.update(answer) { $0.text += text } }
@@ -262,19 +270,41 @@ final class ChatStore {
         chats.first { $0.id == id }?.message(message)?.text ?? ""
     }
 
+    /// Nobody is watching a reply in another chat, or while the app is closed.
+    private func isWatched(_ id: String) -> Bool {
+        currentID == id && UIApplication.shared.applicationState != .background
+    }
+
+    /// A heartbeat that fades away, while there's nothing to read yet.
+    private func beat(while answer: String, in id: String) async {
+        for step in 0..<6 {
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            guard live[id]?.messageID == answer else { return }
+            if isWatched(id), live[id]?.state != .searching { play(.thinking, strength: 1 - 0.14 * Float(step)) }
+        }
+    }
+
     /// Types out a reply at an even pace, until it's complete or stopped.
     private func typeOut(_ answer: String, in id: String) async {
-        var steps = 1
+        var lastTick = Date.distantPast
         while let reply = live[id], reply.messageID == answer {
             let done = typed[answer] ?? 0
-            let waiting = text(of: answer, in: id).count - done
+            let text = text(of: answer, in: id)
+            let waiting = text.count - done
             if waiting > 0 {
-                // Nobody is watching a reply in another chat, or while the app is closed.
-                let isWatched = currentID == id && UIApplication.shared.applicationState != .background
-                typed[answer] = done + (isWatched ? min(Typing.step(waiting: waiting), waiting) : waiting)
-                // Felt a few times a second, like keys far away.
-                if isWatched, steps.isMultiple(of: 4) { play(.typing) }
-                steps += 1
+                let step = isWatched(id) ? min(Typing.step(waiting: waiting), waiting) : waiting
+                typed[answer] = done + step
+                // Felt word by word, like keys far away, and a little deeper on a new line.
+                if isWatched(id), Date.now.timeIntervalSince(lastTick) > 0.085 {
+                    let letters = text.dropFirst(done).prefix(step)
+                    if letters.contains(where: \.isNewline) {
+                        play(.newLine)
+                        lastTick = .now
+                    } else if letters.contains(where: \.isWhitespace) {
+                        play(.typing, strength: .random(in: 0.6...1))
+                        lastTick = .now
+                    }
+                }
             } else if reply.hasArrived {
                 break
             }

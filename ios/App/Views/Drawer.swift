@@ -4,8 +4,8 @@ import SwiftUI
 /// Where there's room, such as on an iPad, the two sit side by side.
 struct Drawer<Sidebar: View, Page: View>: View {
     @Binding var isOpen: Bool
-    /// A finger has moved it past the middle, one way or the other.
-    var onHalfway: () -> Void
+    /// A finger has moved it by another notch. Says how far open it is, and whether that took it past the middle.
+    var onNotch: (_ openness: Double, _ isHalfway: Bool) -> Void
     @ViewBuilder var sidebar: Sidebar
     @ViewBuilder var page: Page
 
@@ -51,7 +51,7 @@ struct Drawer<Sidebar: View, Page: View>: View {
                     let before = openness
                     let now = min(max((isOpen ? 1 : 0) + moved / width, 0), 1)
                     dragged = now
-                    if (before > 0.5) != (now > 0.5) { onHalfway() }
+                    if Int(before * 10) != Int(now * 10) { onNotch(now, (before > 0.5) != (now > 0.5)) }
                 } onEnd: { moved, speed in
                     settle(open: (isOpen ? 1 : 0) + (moved + speed * 0.2) / width > 0.5)
                 })

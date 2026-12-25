@@ -1,17 +1,48 @@
 import SwiftUI
 
+/// The conversation.
+///
+/// A question just sent goes to the top of the screen, with room below it for its reply.
+/// The page then stays still while the reply is written, so it can be read from the start.
+/// Going to the end, by hand or with the arrow, follows the newest words instead.
 struct MessageList: View {
     var chat: Chat
 
     @Environment(ChatStore.self) private var store
-    /// Whether to stay with the newest words. Scrolling up stops that, and coming back starts it again.
+    /// Whether to stay with the newest words.
     @State private var isFollowing = true
     @State private var isTall = false
     @State private var isNearEnd = true
+    /// The height that the bars and keyboard leave free.
+    @State private var room: CGFloat = 0
+    /// The question held at the top.
+    @State private var pinned: String?
+    /// Whether the last question and its reply need more than one screen.
+    @State private var isLastLong = false
+    /// Goes up each time a finger moves the page.
+    @State private var drags = 0
     @State private var barHeight: CGFloat = 0
     @State private var highlighted: String?
 
     private static let end = "end"
+
+    /// A question and everything that follows it.
+    private struct Turn: Identifiable {
+        var messages: [Message]
+        var id: String { "turn " + (messages.first?.id ?? "") }
+    }
+
+    private var turns: [Turn] {
+        chat.path.reduce(into: []) { turns, message in
+            if message.role == .user || turns.isEmpty {
+                turns.append(Turn(messages: [message]))
+            } else {
+                turns[turns.count - 1].messages.append(message)
+            }
+        }
+    }
+
+    private var liveID: String? { store.live[chat.id]?.messageID }
 
     var body: some View {
         ScrollViewReader { reader in
@@ -20,19 +51,26 @@ struct MessageList: View {
     }
 
     private func conversation(_ reader: ScrollViewProxy) -> some View {
-        let path = chat.path
+        let turns = turns
+        let lastMessage = turns.last?.messages.last?.id
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
-                if chat.temporary {
-                    Label("This chat won't be saved. It's gone when you leave it.", systemImage: "eye.slash")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
+            LazyVStack(spacing: 16) {
+                ForEach(turns) { turn in
+                    let isLast = turn.id == turns.last?.id
+                    VStack(alignment: .leading, spacing: 24) {
+                        if chat.temporary, turn.id == turns.first?.id { temporaryNote }
+                        ForEach(turn.messages) { row($0, isLast: $0.id == lastMessage) }
+                    }
+                    .padding(.vertical, 12)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if isLast { isLastLong = height > room }
+                    }
+                    // Room for the reply, so the question can go to the top. One point is for the end.
+                    .frame(minHeight: isLast && turn.id == pinned ? max(0, room - 1) : nil, alignment: .top)
+                    .id(turn.id)
                 }
-                ForEach(path) { row($0, isLast: $0.id == path.last?.id) }
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 12)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
             Color.clear.frame(height: 1).id(Self.end)
@@ -55,22 +93,45 @@ struct MessageList: View {
         .simultaneousGesture(TapGesture().onEnded { UIApplication.shared.hideKeyboard() })
         .modifier(MinimizingToolbar())
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
+            if room != new.room { room = new.room }
             if isTall != new.isTall { isTall = new.isTall }
             if isNearEnd != new.isNearEnd { withAnimation(.snappy) { isNearEnd = new.isNearEnd } }
             if new.isNearEnd || !new.isTall {
-                follow(true)
+                // While a reply is written, it takes a finger to start following.
+                if liveID == nil { follow(true) }
             } else if old.height == new.height, old.room == new.room {
                 follow(false)
             } else if isFollowing {
                 reader.scrollTo(Self.end, anchor: .bottom)
             }
         }
+        .onScrollPhaseChange { old, new in
+            if new == .interacting {
+                drags += 1
+                follow(false)
+            } else if new == .idle, old == .interacting || old == .decelerating, isNearEnd, isLastLong || liveID == nil {
+                follow(true)
+            }
+        }
         .overlay(alignment: .bottom) {
             if isTall, !isNearEnd, !isFollowing { latestButton(reader) }
         }
-        // A message just sent is always worth seeing.
-        .onChange(of: path.last?.id) { goToEnd(reader) }
+        .onChange(of: liveID, initial: true) {
+            if let liveID {
+                // A reply that carries on stays where it is.
+                if chat.message(liveID)?.text.isEmpty == true { pin(turns.last?.id, reader) }
+            } else if isNearEnd {
+                follow(true)
+            }
+        }
         .task(id: store.target) { await showTarget(reader) }
+    }
+
+    private var temporaryNote: some View {
+        Label("This chat won't be saved. It's gone when you leave it.", systemImage: "eye.slash")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
     }
 
     private func row(_ message: Message, isLast: Bool) -> some View {
@@ -86,8 +147,9 @@ struct MessageList: View {
 
     private func latestButton(_ reader: ScrollViewProxy) -> some View {
         Button("Scroll to latest message", systemImage: "arrow.down") {
-            store.play(.tap)
-            goToEnd(reader)
+            store.play(.land)
+            follow(true)
+            withAnimation(.snappy) { reader.scrollTo(Self.end, anchor: .bottom) }
         }
         .labelStyle(.iconOnly)
         .font(.body.weight(.semibold))
@@ -95,13 +157,26 @@ struct MessageList: View {
         .tint(.primary)
         .buttonBorderShape(.circle)
         .controlSize(.large)
+        // There's more on its way.
+        .overlay { if liveID != nil { SpinningArc().transition(.opacity) } }
         .padding(.bottom, 10)
         .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
 
-    private func goToEnd(_ reader: ScrollViewProxy) {
-        follow(true)
-        if isTall { withAnimation(.snappy) { reader.scrollTo(Self.end, anchor: .bottom) } }
+    /// Brings a question to the top of the screen, with room below it for its reply.
+    private func pin(_ turn: String?, _ reader: ScrollViewProxy) {
+        guard let turn else { return }
+        pinned = turn
+        follow(false)
+        let drags = drags
+        Task {
+            // Once the room has been made, and again when the keyboard is out of the way.
+            for wait in [40, 560] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                guard pinned == turn, self.drags == drags, !isFollowing else { return }
+                withAnimation(.smooth) { reader.scrollTo(turn, anchor: .top) }
+            }
+        }
     }
 
     private func follow(_ follows: Bool) {
@@ -113,9 +188,12 @@ struct MessageList: View {
     }
 
     private func showTarget(_ reader: ScrollViewProxy) async {
-        guard let target = store.target, chat.message(target) != nil else { return }
+        guard let target = store.target, let turn = turns.first(where: { $0.messages.contains { $0.id == target } }) else { return }
         try? await Task.sleep(for: .milliseconds(150))
         follow(false)
+        // The message itself can only be found once its turn is on screen.
+        reader.scrollTo(turn.id, anchor: .top)
+        try? await Task.sleep(for: .milliseconds(60))
         reader.scrollTo(target, anchor: .center)
         withAnimation { highlighted = target }
         store.target = nil

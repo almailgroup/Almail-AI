@@ -11,7 +11,7 @@ enum ReplyEvent: Equatable, Sendable {
 }
 
 enum ReplyState: String, Sendable {
-    case thinking, calculating, waiting
+    case thinking, searching, calculating, waiting
 }
 
 /// Turns the bytes of an answer into events. Each line is one JSON object.

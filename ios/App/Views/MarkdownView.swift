@@ -30,6 +30,7 @@ private struct BlocksView: View {
 
 private struct BlockView: View {
     var block: MarkdownBlock
+    @Environment(\.isArriving) private var isArriving
 
     var body: some View {
         switch block {
@@ -42,7 +43,7 @@ private struct BlockView: View {
         case .paragraph(let text):
             ArrivingText(InlineText.styled(text)).lineSpacing(4.5).modifier(WholeText())
         case .code(let language, let text):
-            CodeView(language: language, text: text)
+            CodeView(language: language, text: text).entrance(when: isArriving)
         case .math(let tex):
             ScrollView(.horizontal) {
                 Text(InlineText.math(tex, size: .title3)).lineSpacing(6).padding(.vertical, 4).fixedSize()
@@ -58,7 +59,7 @@ private struct BlockView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         case .table(let table):
-            TableView(table: table)
+            TableView(table: table).entrance(when: isArriving)
         case .rule:
             Divider()
         }
@@ -201,6 +202,7 @@ private struct TableView: View {
 }
 
 /// Bold, links, code and math inside a sentence.
+@MainActor
 enum InlineText {
     static func styled(_ markdown: String) -> AttributedString {
         // Math is set aside while the rest is read, because bold may run across it.

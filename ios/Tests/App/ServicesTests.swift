@@ -134,11 +134,32 @@ struct HapticTests {
             var end = 0.0
             for beat in haptic.beats {
                 #expect(beat.start >= end, "\(haptic) overlaps itself")
-                #expect([beat.from, beat.to, beat.sharpness].allSatisfy { (0...1).contains($0) }, "\(haptic) is out of range")
+                #expect([beat.from, beat.to, beat.sharpness, beat.endSharpness].allSatisfy { (0...1).contains($0) }, "\(haptic) is out of range")
                 end = beat.start + beat.length
             }
             #expect(end < 0.5, "\(haptic) lasts too long")
+            #expect(throws: Never.self) { try haptic.pattern(strength: 0.5) }
         }
+    }
+
+    @MainActor @Test func theOldSwitchIsRemembered() {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        #expect(AppSettings(defaults: defaults).haptics == .strong)
+        defaults.set(false, forKey: "haptics")
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.haptics == .off)
+        settings.haptics = .soft
+        settings.backdrop = .christmas
+        #expect(AppSettings(defaults: defaults).haptics == .soft)
+        #expect(AppSettings(defaults: defaults).backdrop == .christmas)
+    }
+}
+
+@MainActor
+struct BackdropTests {
+    /// They're built on the device, so a mistake in one would only show as a missing picture.
+    @Test(arguments: Backdrop.allCases) func canBeDrawn(_ backdrop: Backdrop) {
+        #expect((ScenePainter.painter(for: backdrop) != nil) == (backdrop != .plain))
     }
 }
 

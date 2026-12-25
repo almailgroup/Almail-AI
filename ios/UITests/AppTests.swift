@@ -9,12 +9,12 @@ final class AppTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch(theme: String = "dark", language: String = "en", hasAgreed: Bool = true, reset: Bool = true, isMoving: Bool = false, more: [String] = []) {
+    private func launch(theme: String = "dark", language: String = "en", hasAgreed: Bool = true, reset: Bool = true, isMoving: Bool = false, backdrop: String = "aurora", more: [String] = []) {
         app = XCUIApplication()
         app.launchArguments = [
             "-standIn", name.filter(\.isLetter), "-reset", reset ? "YES" : "NO", "-theme", theme, "-hasAgreed", hasAgreed ? "YES" : "NO",
             // A background that never rests makes every step slower.
-            "-movingBackground", isMoving ? "YES" : "NO",
+            "-movingBackground", isMoving ? "YES" : "NO", "-backdrop", backdrop,
             "-AppleLanguages", "(\(language))", "-AppleLocale", language == "ar" ? "ar_KW" : "en_US",
         ] + more
         app.launch()
@@ -64,16 +64,27 @@ final class AppTests: XCTestCase {
         app.navigationBars.buttons["New chat"].firstMatch.tap()
     }
 
-    private func scrollUp() {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)))
-    }
-
     /// A short chat has to stay below the bar at the top.
     private func checkAnswerIsOnScreen(line: UInt = #line) {
         let answer = app.descendants(matching: .any).matching(identifier: "answer").firstMatch
         XCTAssertGreaterThan(answer.frame.minY, app.navigationBars.firstMatch.frame.maxY, "The reply is behind the top bar", line: line)
         // iOS 27 counts some room around the text.
         XCTAssertGreaterThanOrEqual(answer.frame.minX, 0, "The reply has moved sideways", line: line)
+    }
+
+    private func scrollToEnd() {
+        let button = app.buttons["Scroll to latest message"]
+        if button.waitForExistence(timeout: 2) { button.tap() }
+        Thread.sleep(forTimeInterval: 0.8)
+    }
+
+    /// A question that was just sent is near the top, with its reply right below it.
+    private func checkQuestionIsAtTop(_ text: String, line: UInt = #line) {
+        Thread.sleep(forTimeInterval: 1.2)
+        let question = app.scrollViews.staticTexts[text].firstMatch.frame
+        let answer = app.descendants(matching: .any).matching(identifier: "answer").allElementsBoundByIndex.last?.frame ?? .zero
+        XCTAssertTrue((40...app.frame.height * 0.3).contains(question.minY), "“\(text)” isn't at the top: \(question)", line: line)
+        XCTAssertTrue((question.maxY...question.maxY + 90).contains(answer.minY), "The reply isn't right below “\(text)”: \(answer)", line: line)
     }
 
     /// The plus and the microphone are level with the text, and equally far from the ends.
@@ -108,10 +119,11 @@ final class AppTests: XCTestCase {
         app.buttons["Send message"].tap()
         app.buttons["I'm 18 or over, and I agree"].tap()
         see("Enjoy your")
-        snap("03 Reply, end")
-        scrollUp()
-        scrollUp()
-        snap("04 Reply, start")
+        waitUntilFinished()
+        checkQuestionIsAtTop("How do I make pour-over coffee?")
+        snap("03 Reply, start")
+        scrollToEnd()
+        snap("04 Reply, end")
     }
 
     func testStopEditAndVersions() {
@@ -137,9 +149,14 @@ final class AppTests: XCTestCase {
         send("coffee")
         see("Enjoy your")
         waitUntilFinished()
+        // Even though there's a chat above it.
+        checkQuestionIsAtTop("coffee")
+        snap("08b Second question")
+        scrollToEnd()
         app.buttons.matching(NSPredicate(format: "label == %@", "Try again")).allElementsBoundByIndex.last?.tap()
         waitUntilFinished()
         see("Version 2 of 2")
+        scrollToEnd()
         let last = app.descendants(matching: .any).matching(identifier: "answer").allElementsBoundByIndex.last
         XCTAssertGreaterThanOrEqual(last?.frame.minX ?? -1, 0, "The reply has moved sideways")
         snap("09 Versions, light")
@@ -245,8 +262,31 @@ final class AppTests: XCTestCase {
         see("Privacy and data")
         snap("19 Settings")
         app.staticTexts["General"].firstMatch.tap()
-        XCTAssertTrue(app.switches["Haptics"].waitForExistence(timeout: 5))
+        see("Haptics")
         snap("19b General")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.staticTexts["Customize"].firstMatch.tap()
+        let christmas = app.buttons["Christmas"]
+        XCTAssertTrue(christmas.waitForExistence(timeout: 5))
+        snap("19c Customize")
+        christmas.tap()
+        XCTAssertTrue(christmas.isSelected, "Christmas wasn't chosen")
+        XCTAssertFalse(app.buttons["Aurora"].isSelected)
+        XCTAssertTrue(app.switches["Moving background"].exists)
+        snap("19d Christmas chosen")
+    }
+
+    func testChristmasAndSearching() {
+        launch(backdrop: "christmas")
+        see("How can I help?")
+        checkMessageBar()
+        snap("19e Christmas")
+        send("Look up coffee")
+        see("Searching the web")
+        snap("19f Searching")
+        see("Enjoy your")
+        checkQuestionIsAtTop("Look up coffee")
+        snap("19g Christmas chat")
     }
 
     func testArabic() {

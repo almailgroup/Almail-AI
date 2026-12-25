@@ -17,7 +17,7 @@ struct ChatView: View {
             }
         }
         .safeAreaBar(edge: .bottom) { Composer() }
-        .background { Aurora(mood: isEmpty ? .home : store.liveReply == nil ? .reading : .replying) }
+        .background { BackdropView(mood: isEmpty ? .home : store.liveReply == nil ? .reading : .replying) }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .renameAlert($renaming, name: $newName)
