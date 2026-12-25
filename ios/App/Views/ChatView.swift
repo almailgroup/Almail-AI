@@ -98,7 +98,7 @@ private struct EmptyChatView: View {
 
     private var greeting: some View {
         VStack(spacing: 18) {
-            LogoMark(first: .highlight, second: .ink).frame(width: 128).entrance()
+            LogoMark.adaptive.frame(width: 128).entrance()
             VStack(spacing: 8) {
                 Text(store.isTemporary ? "Temporary chat" : "How can I help?")
                     .font(.title.weight(.bold))

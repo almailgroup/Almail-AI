@@ -68,18 +68,6 @@ struct LogoMark: View {
     }
 }
 
-/// The blocks on their white square, like the app's icon.
-struct LogoTile: View {
-    let size: CGFloat
-
-    var body: some View {
-        LogoMark()
-            .frame(width: size * 0.74)
-            .frame(width: size, height: size)
-            .background(.white, in: .rect(cornerRadius: size * 0.26, style: .continuous))
-    }
-}
-
 private enum Logo {
     static let wordmarkBox = CGRect(x: 102, y: 183.7, width: 1942, height: 368)
     static let markBox = CGRect(x: 0, y: 0, width: 1001.2, height: 749.3)

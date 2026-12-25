@@ -69,7 +69,7 @@ struct SidebarView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .trailing)))
             } else {
                 HStack(spacing: 11) {
-                    LogoMark(first: .highlight, second: .ink).frame(width: 44)
+                    LogoMark.adaptive.frame(width: 44)
                     Wordmark().frame(height: 17)
                 }
                 .foregroundStyle(Color.ink)
@@ -264,6 +264,11 @@ private struct RowStyle: ButtonStyle {
             .contentShape(.contextMenuPreview, .rect(cornerRadius: 14))
             .animation(.quick, value: configuration.isPressed)
     }
+}
+
+extension LogoMark {
+    /// The logo in colors that stand out on the app's pages, light or dark.
+    static var adaptive: LogoMark { LogoMark(first: .highlight, second: .ink) }
 }
 
 /// A round button on glass.
