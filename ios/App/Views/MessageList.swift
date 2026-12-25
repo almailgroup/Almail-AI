@@ -46,6 +46,18 @@ struct MessageList: View {
 
     private var liveID: String? { store.live[chat.id]?.messageID }
 
+    /// The question being answered right now. One whose reply only carries on stays where it is.
+    private struct Asked: Equatable {
+        var turn: String
+        var reply: String
+    }
+
+    private var asked: Asked? {
+        guard let live = store.live[chat.id], !live.carriesOn,
+              let turn = turns.last(where: { $0.messages.contains { $0.id == live.messageID } }) else { return nil }
+        return Asked(turn: turn.id, reply: live.messageID)
+    }
+
     var body: some View {
         ScrollViewReader { reader in
             conversation(reader)
@@ -98,6 +110,10 @@ struct MessageList: View {
             if room != new.room { room = new.room }
             if isTall != new.isTall { isTall = new.isTall }
             if isNearEnd != new.isNearEnd { withAnimation(.snappy) { isNearEnd = new.isNearEnd } }
+            if isHeld, old.room != new.room, let pinned {
+                // The keyboard or a bar came or went.
+                bring(pinned, reader, after: [40])
+            }
             if isHeld, liveID == nil, old.isNearEnd, new.room < old.room - 100 {
                 // The keyboard came up, and would hide the end of the reply.
                 isHeld = false
@@ -124,13 +140,11 @@ struct MessageList: View {
         .overlay(alignment: .bottom) {
             if isTall, !isNearEnd, !isFollowing { latestButton(reader) }
         }
-        .onChange(of: liveID, initial: true) {
-            if let liveID {
-                // A reply that carries on stays where it is.
-                if chat.message(liveID)?.text.isEmpty == true { pin(turns.last?.id, reader) }
-            } else if isNearEnd, !isHeld {
-                follow(true)
-            }
+        .onChange(of: asked, initial: true) { _, asked in
+            if let asked { pin(asked.turn, reader) }
+        }
+        .onChange(of: liveID) {
+            if liveID == nil, isNearEnd, !isHeld { follow(true) }
         }
         .task(id: store.target) { await showTarget(reader) }
     }
@@ -173,17 +187,20 @@ struct MessageList: View {
     }
 
     /// Brings a question to the top of the screen, with room below it for its reply.
-    private func pin(_ turn: String?, _ reader: ScrollViewProxy) {
-        guard let turn else { return }
+    private func pin(_ turn: String, _ reader: ScrollViewProxy) {
         pinned = turn
         isHeld = true
         follow(false)
+        // Once the room has been made, and again when everything has settled.
+        bring(turn, reader, after: [40, 560])
+    }
+
+    private func bring(_ turn: String, _ reader: ScrollViewProxy, after waits: [Int]) {
         let drags = drags
         Task {
-            // Once the room has been made, and again when the keyboard is out of the way.
-            for wait in [40, 560] {
+            for wait in waits {
                 try? await Task.sleep(for: .milliseconds(wait))
-                guard pinned == turn, self.drags == drags, !isFollowing else { return }
+                guard isHeld, pinned == turn, self.drags == drags else { return }
                 withAnimation(.smooth) { reader.scrollTo(turn, anchor: .top) }
             }
         }
@@ -200,6 +217,7 @@ struct MessageList: View {
     private func showTarget(_ reader: ScrollViewProxy) async {
         guard let target = store.target, let turn = turns.first(where: { $0.messages.contains { $0.id == target } }) else { return }
         try? await Task.sleep(for: .milliseconds(150))
+        isHeld = false
         follow(false)
         // The message itself can only be found once its turn is on screen.
         reader.scrollTo(turn.id, anchor: .top)

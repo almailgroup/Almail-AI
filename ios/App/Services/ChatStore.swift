@@ -20,6 +20,8 @@ struct Notice: Equatable, Identifiable {
 /// A reply on its way.
 struct LiveReply: Equatable {
     var messageID: String
+    /// Whether it adds to a reply that was cut off.
+    var carriesOn = false
     var since = Date()
     var state: ReplyState?
     /// Whether all of it is here. It may still be being typed.
@@ -216,8 +218,9 @@ final class ChatStore {
 
     private func run(_ answer: String, in id: String, history: [Message], think: Bool) {
         let request = ReplyRequest(history: history, instructions: settings.instructions, think: think) { payload(of: $0) }
-        live[id] = LiveReply(messageID: answer)
-        typed[answer] = text(of: answer, in: id).count
+        let done = text(of: answer, in: id).count
+        live[id] = LiveReply(messageID: answer, carriesOn: done > 0)
+        typed[answer] = done
         // A little time to finish if the person switches to another app.
         let background = BackgroundTime()
         tasks[id] = Task {
