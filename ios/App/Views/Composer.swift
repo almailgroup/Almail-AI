@@ -16,6 +16,12 @@ struct Composer: View {
     @State private var isPickingPhotos = false
     @State private var isPickingFiles = false
     @State private var isUsingCamera = false
+    /// The icons beside the text. They grow with it, up to a point.
+    @ScaledMetric(relativeTo: .body) private var iconHeight = 19.0
+    @ScaledMetric(relativeTo: .body) private var lineHeight = 22.0
+
+    /// As tall as a single line, so the icons are level with it.
+    private var rowHeight: CGFloat { max(46, lineHeight + 24) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -55,6 +61,11 @@ struct Composer: View {
         }
         .onChange(of: store.focusRequests) { isFocused = true }
         .onChange(of: store.currentID) { dictation.cancel() }
+        .onChange(of: dictation.state) { old, new in
+            if new == .listening { store.play(.listening) }
+            // Sending has a feel of its own.
+            if old == .listening, store.liveReply == nil { store.play(.heard) }
+        }
     }
 
     // MARK: Adding
@@ -112,15 +123,17 @@ struct Composer: View {
                 thinkLongerChip.transition(.scale(scale: 0.7, anchor: .leading).combined(with: .opacity))
             }
             HStack(alignment: .bottom, spacing: 0) {
-                Button { isAdding = true } label: {
-                    Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: 46, height: 46).contentShape(.circle)
+                Button { isAdding = true; store.play(.lift) } label: {
+                    // Its middle is the middle of the bar's round end, like the microphone's at the other.
+                    PlusIcon().frame(height: min(iconHeight, 28)).foregroundStyle(Color.ink).frame(width: 46, height: rowHeight).contentShape(.rect)
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel("Add files and tools")
-                TextField(dictation.state == .listening ? "Listening…" : "Ask anything", text: $store.draft.text, axis: .vertical)
+                TextField(text: $store.draft.text, prompt: prompt, axis: .vertical) { Text("Message") }
                     .lineLimit(1...7)
                     .focused($isFocused)
                     .padding(.vertical, 12)
+                    .padding(.leading, 3)
                     .accessibilityLabel("Message")
                     .accessibilityIdentifier("message")
                     .submitLabel(.return)
@@ -132,8 +145,12 @@ struct Composer: View {
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
     }
 
+    private var prompt: Text {
+        Text(dictation.state == .listening ? "Listening…" : "Ask anything").foregroundStyle(Color.ink.opacity(0.55))
+    }
+
     private var thinkLongerChip: some View {
-        Button { store.thinkLonger = false; store.play(.toggle) } label: {
+        Button { store.thinkLonger = false; store.play(.off) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "brain")
                 Text("Think longer")
@@ -155,10 +172,10 @@ struct Composer: View {
     private var microphone: some View {
         Button(action: toggleDictation) {
             MicrophoneIcon()
-                .frame(height: 22)
+                .frame(height: min(iconHeight, 28))
                 .foregroundStyle(dictation.state == .idle ? Color.ink : .highlight)
                 .opacity(dictation.state == .preparing ? 0.5 : 1)
-                .frame(width: 44, height: 46)
+                .frame(width: 46, height: rowHeight)
                 .background { if dictation.state == .listening { ListeningRings().transition(.opacity) } }
                 .contentShape(.rect)
         }
@@ -167,7 +184,7 @@ struct Composer: View {
     }
 
     private func toggleDictation() {
-        store.play(.toggle)
+        store.play(.tap)
         guard dictation.state == .idle else { return dictation.stop() }
         typedBefore = store.draft.text
         dictation.start(in: VoiceLanguage.locale(for: settings.voiceLanguage)) { words in
@@ -209,7 +226,7 @@ struct Composer: View {
                 .frame(width: 40, height: 40)
                 .background(Color.accentColor, in: .circle)
                 .overlay { if action == .stop { SpinningArc().transition(.opacity) } }
-                .frame(width: 46, height: 46)
+                .frame(width: 46, height: rowHeight)
                 .contentShape(.circle)
         }
         .buttonStyle(PressableStyle(scale: 0.86))
@@ -237,7 +254,7 @@ private struct AddSheet: View {
                 }
                 Button {
                     store.thinkLonger.toggle()
-                    store.play(.toggle)
+                    store.play(store.thinkLonger ? .think : .off)
                     dismiss()
                 } label: {
                     HStack(spacing: 14) {
@@ -270,6 +287,7 @@ private struct AddSheet: View {
     private func tile(_ title: LocalizedStringKey, symbol: String, for source: Source) -> some View {
         Button {
             self.source = source
+            store.play(.tap)
             dismiss()
         } label: {
             VStack(spacing: 10) {

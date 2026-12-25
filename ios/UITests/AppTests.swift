@@ -76,9 +76,18 @@ final class AppTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(answer.frame.minX, 0, "The reply has moved sideways", line: line)
     }
 
+    /// The plus and the microphone are level with the text, and equally far from the ends.
+    private func checkMessageBar(line: UInt = #line) {
+        let plus = app.buttons["Add files and tools"].frame, microphone = app.buttons["Voice typing"].frame
+        XCTAssertEqual(plus.midY, message.frame.midY, accuracy: 1, "The plus isn't level with the text", line: line)
+        XCTAssertEqual(microphone.midY, message.frame.midY, accuracy: 1, "The microphone isn't level with the text", line: line)
+        XCTAssertEqual(plus.midX, app.frame.width - microphone.midX, accuracy: 1, "The icons aren't equally far from the ends", line: line)
+    }
+
     func testFirstMessageAsksToAgree() {
         launch(hasAgreed: false)
         see("How can I help?")
+        checkMessageBar()
         snap("01 Home, dark")
         send("How do I make pour-over coffee?")
         see("Your messages go to Google")
@@ -246,6 +255,7 @@ final class AppTests: XCTestCase {
     func testLargeText() {
         launch(theme: "light", more: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         see("How can I help?")
+        checkMessageBar()
         snap("25 Home, large text")
         send("coffee")
         see("Enjoy your")

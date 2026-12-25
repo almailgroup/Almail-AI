@@ -62,6 +62,7 @@ struct CustomizeView: View {
 
 private struct GeneralView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(ChatStore.self) private var store
 
     var body: some View {
         @Bindable var settings = settings
@@ -76,6 +77,9 @@ private struct GeneralView: View {
                 Toggle("Haptics", isOn: $settings.haptics)
             }
             .listRowBackground(Color.card)
+            .onChange(of: settings.theme) { store.play(.tap) }
+            // Shows what was turned on.
+            .onChange(of: settings.haptics) { store.play(.think) }
             Section {
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }

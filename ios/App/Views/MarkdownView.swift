@@ -116,7 +116,7 @@ private struct CodeView: View {
             .padding(.trailing, 4)
             .frame(minHeight: 40)
             ScrollView(.horizontal) {
-                Text(verbatim: text).font(.callout.monospaced()).padding([.horizontal, .bottom], 14).fixedSize()
+                ArrivingText(AttributedString(text)).font(.callout.monospaced()).padding([.horizontal, .bottom], 14).fixedSize()
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }

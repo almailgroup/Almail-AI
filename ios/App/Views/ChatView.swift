@@ -39,7 +39,7 @@ struct ChatView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     withAnimation(.smooth) { store.isTemporary.toggle() }
-                    store.play(.toggle)
+                    store.play(store.isTemporary ? .on : .off)
                 } label: {
                     Label("Temporary chat", systemImage: store.isTemporary ? "eye.slash.fill" : "eye.slash")
                         .contentTransition(.symbolEffect(.replace))
@@ -49,7 +49,10 @@ struct ChatView: View {
             }
         } else {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("New chat", systemImage: "square.and.pencil") { withAnimation(.smooth) { store.startNewChat() } }
+                Button("New chat", systemImage: "square.and.pencil") {
+                    store.play(.fresh)
+                    withAnimation(.smooth) { store.startNewChat() }
+                }
                     .tint(.primary)
                 if let chat = store.current, !chat.temporary {
                     Menu("Chat options", systemImage: "ellipsis") { menu(for: chat) }.tint(.primary)
@@ -133,7 +136,7 @@ private struct EmptyChatView: View {
     /// Goes before anything already typed, so nothing is lost.
     private func begin(with starter: Starter) {
         if !store.draft.text.hasPrefix(starter.start) { store.draft.text = starter.start + store.draft.text }
-        store.play(.toggle)
+        store.play(.tap)
         store.focus()
     }
 }

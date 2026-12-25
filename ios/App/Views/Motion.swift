@@ -124,64 +124,66 @@ struct SpinningArc: View {
     }
 }
 
-// MARK: Words that fade in
+// MARK: Typing
 
 extension EnvironmentValues {
-    /// Whether this is the end of a reply that is still being written.
+    /// Whether this is the end of a reply that is still being typed.
     @Entry var isArriving = false
 }
 
-/// Text whose newest words fade in as they arrive.
+/// Text with a dot after its last letter while it's being typed.
 struct ArrivingText: View {
     var text: AttributedString
     @Environment(\.isArriving) private var isArriving
-    @State private var shown = 0.0
+    @Environment(\.layoutDirection) private var direction
 
     init(_ text: AttributedString) { self.text = text }
 
     var body: some View {
         if isArriving {
-            Text(text)
-                .textRenderer(ArrivingRenderer(shown: shown))
-                .textSelection(.disabled)
-                .onChange(of: text.characters.count, initial: true) { _, count in
-                    withAnimation(.linear(duration: 0.6)) { shown = Double(count) + ArrivingRenderer.edge }
-                }
+            Text(text).textRenderer(TypingRenderer(isRightToLeft: direction == .rightToLeft)).textSelection(.disabled)
         } else {
             Text(text)
         }
     }
 }
 
-private struct ArrivingRenderer: TextRenderer {
-    /// How many characters the fade covers.
-    static let edge = 16.0
-    var shown: Double
+private struct TypingRenderer: TextRenderer {
+    var isRightToLeft: Bool
 
-    var animatableData: Double {
-        get { shown }
-        set { shown = newValue }
-    }
+    /// Room for the dot when a line is full.
+    var displayPadding: EdgeInsets { EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18) }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        var position = 0.0
-        for line in layout {
-            let length = Double(line.reduce(0) { $0 + $1.count })
-            if position + length + Self.edge <= shown {
-                context.draw(line)
-                position += length
-                continue
-            }
-            // Right-to-left lines are written from the other end.
-            let slices = line.flatMap { Array($0) }
-            let isRightToLeft = line.first?.layoutDirection == .rightToLeft
-            for slice in isRightToLeft ? slices.reversed() : slices {
-                var copy = context
-                copy.opacity = min(max((shown - position) / Self.edge, 0), 1)
-                copy.draw(slice)
-                position += 1
-            }
+        for line in layout { context.draw(line) }
+        guard let line = layout.last else { return }
+        let bounds = line.typographicBounds
+        let rect = bounds.rect
+        let size = bounds.ascent * 0.72
+        let x = isRightToLeft ? rect.minX - 5 - size : rect.maxX + 5
+        let dot = CGRect(x: x, y: rect.minY + bounds.ascent * 0.62 - size / 2, width: size, height: size)
+        context.fill(Path(ellipseIn: dot), with: .color(.highlight))
+    }
+}
+
+/// A plus with round ends, as tall and as bold as the microphone.
+struct PlusIcon: View {
+    private struct Outline: Shape {
+        func path(in rect: CGRect) -> Path {
+            // On a grid of 64 by 64, with the microphone's line of 7.
+            let scale = min(rect.width, rect.height) / 64
+            var path = Path()
+            path.move(to: CGPoint(x: 3.5, y: 32))
+            path.addLine(to: CGPoint(x: 60.5, y: 32))
+            path.move(to: CGPoint(x: 32, y: 3.5))
+            path.addLine(to: CGPoint(x: 32, y: 60.5))
+            return path.strokedPath(StrokeStyle(lineWidth: 7, lineCap: .round))
+                .applying(CGAffineTransform(translationX: rect.midX, y: rect.midY).scaledBy(x: scale, y: scale).translatedBy(x: -32, y: -32))
         }
+    }
+
+    var body: some View {
+        Outline().aspectRatio(1, contentMode: .fit)
     }
 }
 

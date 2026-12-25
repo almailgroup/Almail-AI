@@ -58,19 +58,19 @@ struct MessageView: View, Equatable {
     // MARK: Its
 
     private var answer: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !message.text.isEmpty {
-                MarkdownView(markdown: message.text, isArriving: live != nil)
+        let typed = live == nil ? message.text.count : store.typed[message.id] ?? 0
+        let text = live == nil ? message.text : Typing.visible(message.text, count: typed)
+        return VStack(alignment: .leading, spacing: 12) {
+            if !text.allSatisfy(\.isWhitespace) {
+                MarkdownView(markdown: text, isArriving: live != nil)
                     .environment(\.layoutDirection, PlainText.isRightToLeft(message.text) ? .rightToLeft : .leftToRight)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("answer")
             }
             if let live {
                 // It may stop to calculate halfway through as well.
-                if message.text.isEmpty || live.state != nil {
+                if text.allSatisfy(\.isWhitespace) || live.state != nil && typed >= message.text.count {
                     WaitingView(live: live, isThinkingLonger: message.thinkLonger).entrance()
-                } else {
-                    Orb().scaleEffect(0.7)
                 }
             } else {
                 ending
@@ -112,6 +112,7 @@ struct MessageView: View, Equatable {
             CopyButton(text: message.text)
             let isSpeaking = speaker.speakingID == message.id
             IconButton(isSpeaking ? "Stop reading" : "Read aloud", symbol: isSpeaking ? "stop.circle" : "speaker.wave.2") {
+                store.play(isSpeaking ? .off : .on)
                 if !speaker.toggle(message) { store.show(String(localized: "This device has no voice for that language.")) }
             }
             IconButton("Try again", symbol: "arrow.clockwise") { store.tryAgain(message) }.disabled(store.liveReply != nil)

@@ -8,12 +8,11 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var store = store
-        Drawer(isOpen: $isSidebarOpen) {
+        Drawer(isOpen: $isSidebarOpen, onHalfway: { store.play(.halfway) }) {
             SidebarView(isOpen: isSidebarOpen, onLeave: leaveSidebar)
         } page: {
             NavigationStack {
                 ChatView(isSidebarOpen: isSidebarOpen) {
-                    store.play(.toggle)
                     withAnimation(.smooth) { isSidebarOpen.toggle() }
                 }
             }
@@ -21,9 +20,7 @@ struct RootView: View {
         .preferredColorScheme(settings.theme.colorScheme)
         .sheet(isPresented: $store.isAskingToAgree) { AgreeView() }
         .overlay(alignment: .bottom) { NoticeView() }
-        .sensoryFeedback(trigger: store.haptic) { _, event in
-            settings.haptics ? event?.haptic.feedback : nil
-        }
+        .onChange(of: isSidebarOpen) { store.play(isSidebarOpen ? .sidebarOpened : .sidebarClosed) }
         .onAppear { isSidebarOpen = sizeClass == .regular }
         .onChange(of: store.focusRequests, leaveSidebar)
         .onOpenURL { url in

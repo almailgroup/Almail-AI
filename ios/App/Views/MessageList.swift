@@ -85,6 +85,7 @@ struct MessageList: View {
 
     private func latestButton(_ reader: ScrollViewProxy) -> some View {
         Button("Scroll to latest message", systemImage: "arrow.down") {
+            store.play(.tap)
             goToEnd(reader)
         }
         .labelStyle(.iconOnly)

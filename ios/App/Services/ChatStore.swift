@@ -22,6 +22,8 @@ struct LiveReply: Equatable {
     var messageID: String
     var since = Date()
     var state: ReplyState?
+    /// Whether all of it is here. It may still be being typed.
+    var hasArrived = false
 }
 
 /// Asks iOS for a little more time once the app is no longer on screen.
@@ -55,9 +57,10 @@ final class ChatStore {
     var isTemporary = false
     var thinkLonger = false
     private(set) var live: [String: LiveReply] = [:]
+    /// How many letters of each reply on its way have been typed on screen.
+    private(set) var typed: [String: Int] = [:]
     /// Messages left today, once the server has said.
     private(set) var messagesLeft: Int?
-    private(set) var haptic: HapticEvent?
     private(set) var notice: Notice?
     /// Set while the person is being asked to agree.
     var isAskingToAgree = false
@@ -95,7 +98,8 @@ final class ChatStore {
     }
 
     func play(_ haptic: Haptic) {
-        self.haptic = HapticEvent(haptic: haptic)
+        guard settings.haptics else { return }
+        Task { await HapticPlayer.shared.play(haptic) }
     }
 
     // MARK: Moving around
@@ -212,6 +216,7 @@ final class ChatStore {
     private func run(_ answer: String, in id: String, history: [Message], think: Bool) {
         let request = ReplyRequest(history: history, instructions: settings.instructions, think: think) { payload(of: $0) }
         live[id] = LiveReply(messageID: answer)
+        typed[answer] = text(of: answer, in: id).count
         // A little time to finish if the person switches to another app.
         let background = BackgroundTime()
         tasks[id] = Task {
@@ -219,6 +224,7 @@ final class ChatStore {
             var failure: ReplyFailure?
             var lastSave = Date.distantPast
             var hasStarted = false
+            let typing = Task { await typeOut(answer, in: id) }
             do {
                 for try await event in assistant.reply(to: request) {
                     guard !Task.isCancelled else { return }
@@ -245,12 +251,40 @@ final class ChatStore {
                 failure = ReplyFailure(.failed)
             }
             guard !Task.isCancelled else { return }
+            live[id]?.hasArrived = true
+            await typing.value
+            guard !Task.isCancelled else { return }
             finish(answer, in: id, failure: failure)
+        }
+    }
+
+    private func text(of message: String, in id: String) -> String {
+        chats.first { $0.id == id }?.message(message)?.text ?? ""
+    }
+
+    /// Types out a reply at an even pace, until it's complete or stopped.
+    private func typeOut(_ answer: String, in id: String) async {
+        var steps = 1
+        while let reply = live[id], reply.messageID == answer {
+            let done = typed[answer] ?? 0
+            let waiting = text(of: answer, in: id).count - done
+            if waiting > 0 {
+                // Nobody is watching a reply in another chat, or while the app is closed.
+                let isWatched = currentID == id && UIApplication.shared.applicationState != .background
+                typed[answer] = done + (isWatched ? min(Typing.step(waiting: waiting), waiting) : waiting)
+                // Felt a few times a second, like keys far away.
+                if isWatched, steps.isMultiple(of: 4) { play(.typing) }
+                steps += 1
+            } else if reply.hasArrived {
+                break
+            }
+            try? await Task.sleep(for: Typing.pause)
         }
     }
 
     private func finish(_ answer: String, in id: String, failure: ReplyFailure?) {
         live[id] = nil
+        typed[answer] = nil
         tasks[id] = nil
         change(id) { chat in
             chat.updatedAt = .now
@@ -272,7 +306,14 @@ final class ChatStore {
         tasks[id]?.cancel()
         tasks[id] = nil
         live[id] = nil
-        change(id) { $0.update(reply.messageID) { $0.status = .stopped } }
+        let count = typed.removeValue(forKey: reply.messageID) ?? 0
+        change(id) {
+            $0.update(reply.messageID) {
+                $0.status = .stopped
+                // It ends where the person stopped it.
+                $0.text = String($0.text.prefix(count))
+            }
+        }
         play(.stop)
     }
 
@@ -290,11 +331,13 @@ final class ChatStore {
     func edit(_ message: Message) {
         draft = Draft(text: message.text, files: message.files, editing: message.id)
         thinkLonger = message.thinkLonger
+        play(.lift)
         focusRequests += 1
     }
 
     func cancelEditing() {
         draft = Draft()
+        play(.off)
     }
 
     /// Moves to an earlier or later version of a message.
@@ -303,7 +346,7 @@ final class ChatStore {
         let versions = chat.versions(of: message)
         guard let index = versions.firstIndex(where: { $0.id == message.id }), versions.indices.contains(index + step) else { return }
         change(chat.id) { $0.show(versions[index + step].id) }
-        play(.toggle)
+        play(.tap)
     }
 
     // MARK: Attachments
@@ -320,11 +363,13 @@ final class ChatStore {
         }
         loose[file.attachment.id] = file.data
         draft.files.append(file.attachment)
+        play(.attach)
     }
 
     func removeFile(_ file: Attachment) {
         draft.files.removeAll { $0.id == file.id }
         loose[file.id] = nil
+        play(.off)
     }
 
     func data(of file: Attachment) -> Data? {
@@ -345,11 +390,12 @@ final class ChatStore {
             $0.title = title
             $0.renamed = true
         }
+        play(.tap)
     }
 
     func togglePin(_ id: String) {
         change(id) { $0.pinned.toggle() }
-        play(.pin)
+        play(chats.first { $0.id == id }?.pinned == true ? .pin : .off)
     }
 
     func delete(_ id: String) {
@@ -369,7 +415,7 @@ final class ChatStore {
         self.deleted = nil
         chats.append(deleted)
         notice = nil
-        play(.toggle)
+        play(.undo)
     }
 
     /// Takes the files away once there's no going back.

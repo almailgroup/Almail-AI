@@ -127,6 +127,21 @@ private struct Script: Assistant {
     }
 }
 
+struct HapticTests {
+    @Test func everyFeelIsDifferentAndPlayable() {
+        #expect(Set(Haptic.allCases.map(\.beats)).count == Haptic.allCases.count)
+        for haptic in Haptic.allCases {
+            var end = 0.0
+            for beat in haptic.beats {
+                #expect(beat.start >= end, "\(haptic) overlaps itself")
+                #expect([beat.from, beat.to, beat.sharpness].allSatisfy { (0...1).contains($0) }, "\(haptic) is out of range")
+                end = beat.start + beat.length
+            }
+            #expect(end < 0.5, "\(haptic) lasts too long")
+        }
+    }
+}
+
 @MainActor
 struct ChatStoreTests {
     private let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -181,6 +196,33 @@ struct ChatStoreTests {
         other.send()
         try await wait(for: other) { other.current?.path.last?.text == "Done" }
         #expect(other.liveReply?.state == nil)
+    }
+
+    @Test func typesAtAnEvenPaceAndStopsWhereItIs() async throws {
+        let text = String(repeating: "Some words. ", count: 100)
+        let store = store(Script(events: [.text(text), .done]))
+        store.draft.text = "Hi"
+        store.send()
+        let answer = try #require(store.liveReply?.messageID)
+        try await wait(for: store) { store.typed[answer] ?? 0 > 40 }
+        // All of it is already safe on disk.
+        #expect(ChatFiles(folder: folder).load().first?.path.last?.text == text)
+        let count = try #require(store.typed[answer])
+        #expect(count < text.count)
+        store.stop()
+        #expect(store.current?.path.last?.text == String(text.prefix(count)))
+        #expect(store.typed.isEmpty)
+    }
+
+    @Test func doesNotTypeInAChatNobodyIsWatching() async throws {
+        let text = String(repeating: "Some words. ", count: 2000)
+        let store = store(Script(events: [.text(text), .done]))
+        store.draft.text = "Hi"
+        store.send()
+        let id = try #require(store.currentID)
+        store.startNewChat()
+        try await wait(for: store) { store.live[id] == nil }
+        #expect(store.chats.first { $0.id == id }?.path.last?.text == text)
     }
 
     @Test func continuesACutReplyInTheSameMessage() async throws {

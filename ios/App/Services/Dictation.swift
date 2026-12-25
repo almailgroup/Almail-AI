@@ -124,6 +124,8 @@ final class Microphone {
 
     init() throws {
         try AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement, options: .duckOthers)
+        // Otherwise nothing can be felt while the microphone is on.
+        try? AVAudioSession.sharedInstance().setAllowHapticsAndSystemSoundsDuringRecording(true)
         try AVAudioSession.sharedInstance().setActive(true, options: .notifyOthersOnDeactivation)
         format = engine.inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw Dictation.Problem.failed }

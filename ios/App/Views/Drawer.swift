@@ -4,6 +4,8 @@ import SwiftUI
 /// Where there's room, such as on an iPad, the two sit side by side.
 struct Drawer<Sidebar: View, Page: View>: View {
     @Binding var isOpen: Bool
+    /// A finger has moved it past the middle, one way or the other.
+    var onHalfway: () -> Void
     @ViewBuilder var sidebar: Sidebar
     @ViewBuilder var page: Page
 
@@ -46,7 +48,10 @@ struct Drawer<Sidebar: View, Page: View>: View {
             }
             .gesture(
                 DrawerPan(isOpen: isOpen, isRightToLeft: direction == .rightToLeft, isEnabled: !isBeside) { moved in
-                    dragged = min(max((isOpen ? 1 : 0) + moved / width, 0), 1)
+                    let before = openness
+                    let now = min(max((isOpen ? 1 : 0) + moved / width, 0), 1)
+                    dragged = now
+                    if (before > 0.5) != (now > 0.5) { onHalfway() }
                 } onEnd: { moved, speed in
                     settle(open: (isOpen ? 1 : 0) + (moved + speed * 0.2) / width > 0.5)
                 })

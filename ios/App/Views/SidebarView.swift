@@ -79,6 +79,7 @@ struct SidebarView: View {
                 Spacer()
             }
             RoundButton(isSearching ? "Close search" : "Search", symbol: isSearching ? "xmark" : "magnifyingglass") {
+                store.play(.tap)
                 if isSearching {
                     withAnimation(.quick) { endSearch() }
                 } else {
@@ -109,7 +110,7 @@ struct SidebarView: View {
             .buttonStyle(PressableStyle(scale: 0.95))
             .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
             Spacer()
-            RoundButton("Settings", symbol: "gearshape") { page = .settings }
+            RoundButton("Settings", symbol: "gearshape") { page = .settings; store.play(.lift) }
         }
         .padding(.leading, 18)
         .padding(.trailing, 14)
@@ -126,7 +127,7 @@ struct SidebarView: View {
             store.isTemporary = true
             onLeave()
         }
-        place("Customize", symbol: "slider.horizontal.3") { page = .customize }
+        place("Customize", symbol: "slider.horizontal.3") { page = .customize; store.play(.lift) }
     }
 
     private func place(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {
@@ -164,7 +165,7 @@ struct SidebarView: View {
             heading(Text("Recents"))
             ForEach(others.prefix(Self.recent)) { row($0) }
             if others.count > Self.recent {
-                Button { withAnimation(.smooth) { isShowingAll = true } } label: {
+                Button { store.play(.tap); withAnimation(.smooth) { isShowingAll = true } } label: {
                     Text("See all").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                 }
                 .buttonStyle(RowStyle())
