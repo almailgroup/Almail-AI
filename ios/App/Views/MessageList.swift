@@ -52,6 +52,7 @@ struct MessageList: View {
             .ignoresSafeArea()
         }
         .scrollDismissesKeyboard(.interactively)
+        .simultaneousGesture(TapGesture().onEnded { UIApplication.shared.hideKeyboard() })
         .modifier(MinimizingToolbar())
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
             if isTall != new.isTall { isTall = new.isTall }

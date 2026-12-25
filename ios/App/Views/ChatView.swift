@@ -95,6 +95,9 @@ private struct EmptyChatView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            // Not when a button is tapped, because the ways to begin bring the keyboard up.
+            .contentShape(.rect)
+            .onTapGesture { UIApplication.shared.hideKeyboard() }
         }
         .animation(.smooth, value: store.draft.isEmpty)
     }

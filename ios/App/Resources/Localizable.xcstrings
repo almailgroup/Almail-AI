@@ -2465,6 +2465,108 @@
           }
         }
       }
+    },
+    "Plan a weekend trip…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan a weekend trip…"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خطّط لرحلة نهاية الأسبوع…"
+          }
+        }
+      }
+    },
+    "Write a polite email…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write a polite email…"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اكتب بريدًا إلكترونيًا لبقًا…"
+          }
+        }
+      }
+    },
+    "Explain it in simple words…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explain it in simple words…"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اشرح الموضوع بكلمات بسيطة…"
+          }
+        }
+      }
+    },
+    "Summarize a long document…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summarize a long document…"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لخّص مستندًا طويلًا…"
+          }
+        }
+      }
+    },
+    "Find the bug in my code…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find the bug in my code…"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اعثر على الخطأ في الكود…"
+          }
+        }
+      }
+    },
+    "Give me ideas for dinner…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give me ideas for dinner…"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اقترح عليّ أفكارًا للعشاء…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

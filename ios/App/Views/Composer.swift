@@ -130,8 +130,10 @@ struct Composer: View {
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel("Add files and tools")
                 TextField(text: $store.draft.text, prompt: prompt, axis: .vertical) { Text("Message") }
-                    .lineLimit(1...7)
+                    // Small again once it's left alone.
+                    .lineLimit(1...(isFocused || dictation.state != .idle ? 7 : 2))
                     .focused($isFocused)
+                    .background(alignment: .leading) { if hasIdeas { IdeasView() } }
                     .padding(.vertical, 12)
                     .padding(.leading, 3)
                     .accessibilityLabel("Message")
@@ -145,8 +147,14 @@ struct Composer: View {
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 28))
     }
 
+    /// Ideas take the prompt's place in a chat that hasn't begun.
+    private var hasIdeas: Bool {
+        store.current == nil && !store.isTemporary && store.draft.text.isEmpty && dictation.state == .idle
+    }
+
     private var prompt: Text {
-        Text(dictation.state == .listening ? "Listening…" : "Ask anything").foregroundStyle(Color.ink.opacity(0.55))
+        (hasIdeas ? Text(verbatim: "") : Text(dictation.state == .listening ? "Listening…" : "Ask anything"))
+            .foregroundStyle(Color.ink.opacity(IdeasView.opacity))
     }
 
     private var thinkLongerChip: some View {
@@ -214,7 +222,7 @@ struct Composer: View {
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     isFocused = false
                     // The first message also swaps the screen, and then the line above isn't enough.
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    UIApplication.shared.hideKeyboard()
                 }
                 withAnimation(.smooth) { store.send() }
             }
@@ -232,6 +240,36 @@ struct Composer: View {
         .buttonStyle(PressableStyle(scale: 0.86))
         .keyboardShortcut(action == .stop ? "." : .return, modifiers: .command)
         .accessibilityLabel(action == .stop ? "Stop reply" : "Send message")
+    }
+}
+
+/// Faint examples of what to ask, one after another.
+private struct IdeasView: View {
+    static let opacity = 0.5
+
+    private static let ideas: [LocalizedStringKey] = [
+        "Ask anything", "Plan a weekend trip…", "Write a polite email…", "Explain it in simple words…",
+        "Summarize a long document…", "Find the bug in my code…", "Give me ideas for dinner…",
+    ]
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var index = 0
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Text(Self.ideas[index]).lineLimit(1).id(index).transition(.blurReplace)
+        }
+        .foregroundStyle(Color.ink.opacity(Self.opacity))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task {
+            // Holding still is what was asked for.
+            guard !reduceMotion else { return }
+            while true {
+                do { try await Task.sleep(for: .seconds(3.5)) } catch { return }
+                withAnimation(.smooth(duration: 0.7)) { index = (index + 1) % Self.ideas.count }
+            }
+        }
     }
 }
 

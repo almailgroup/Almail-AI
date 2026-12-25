@@ -84,6 +84,14 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(plus.midX, app.frame.width - microphone.midX, accuracy: 1, "The icons aren't equally far from the ends", line: line)
     }
 
+    /// A tap anywhere above the message box puts the keyboard away.
+    private func checkTapHidesKeyboard(line: UInt = #line) {
+        message.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "No keyboard", line: line)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard stays up", line: line)
+    }
+
     func testFirstMessageAsksToAgree() {
         launch(hasAgreed: false)
         see("How can I help?")
@@ -187,8 +195,11 @@ final class AppTests: XCTestCase {
 
     func testProblems() {
         launch()
+        XCTAssertTrue(message.waitForExistence(timeout: 20))
+        checkTapHidesKeyboard()
         send("offline")
         see("Couldn't reach Almail AI")
+        checkTapHidesKeyboard()
         startNewChat()
         send("limit")
         see("Try again in 0:")

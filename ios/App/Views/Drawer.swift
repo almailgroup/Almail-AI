@@ -71,7 +71,13 @@ struct Drawer<Sidebar: View, Page: View>: View {
 
     private func hideKeyboard() {
         guard sizeClass != .regular, openness > 0 else { return }
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        UIApplication.shared.hideKeyboard()
+    }
+}
+
+extension UIApplication {
+    func hideKeyboard() {
+        sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }
 
