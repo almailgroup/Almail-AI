@@ -48,7 +48,7 @@ struct AskWidget: Widget {
                     }
                 } else {
                     VStack(alignment: .leading) {
-                        LogoMark().frame(width: 38).widgetAccentable()
+                        LogoMark().frame(width: 56).widgetAccentable()
                         Spacer()
                         HStack {
                             Text("Ask anything").font(.headline)
@@ -56,14 +56,14 @@ struct AskWidget: Widget {
                             Image(systemName: "arrow.up").font(.subheadline.bold())
                         }
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color(red: 0.133, green: 0.133, blue: 0.133))
                 }
             }
             .widgetURL(URL(string: "almailai://new"))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Ask Almail AI")
             .containerBackground(for: .widget) {
-                LinearGradient(colors: [Color(red: 0.004, green: 0.337, blue: 0.31), .black], startPoint: .top, endPoint: .bottom)
+                Color(red: 1, green: 0.929, blue: 0.824)
             }
         }
     }

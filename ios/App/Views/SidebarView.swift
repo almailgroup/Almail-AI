@@ -69,9 +69,10 @@ struct SidebarView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .trailing)))
             } else {
                 HStack(spacing: 11) {
-                    LogoMark().frame(height: 27)
-                    Wordmark().frame(height: 17)
+                    LogoMark().frame(height: 26)
+                    Wordmark().frame(height: 15)
                 }
+                .foregroundStyle(Color.ink)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 .transition(.opacity)

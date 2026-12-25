@@ -5,7 +5,6 @@ struct ChatView: View {
     var toggleSidebar: () -> Void
 
     @Environment(ChatStore.self) private var store
-    @Environment(\.colorScheme) private var colorScheme
     @State private var renaming: Chat?
     @State private var newName = ""
 
@@ -35,8 +34,7 @@ struct ChatView: View {
         }
         if isEmpty {
             ToolbarItem(placement: .principal) {
-                // Plain black or white. The bar tints "primary" with what is behind it.
-                Wordmark().foregroundStyle(colorScheme == .dark ? Color.white : .black).frame(height: 17)
+                Wordmark().foregroundStyle(Color.ink).frame(height: 14)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -100,7 +98,7 @@ private struct EmptyChatView: View {
 
     private var greeting: some View {
         VStack(spacing: 18) {
-            LogoMark().frame(height: 62).shadow(color: .accentColor.opacity(0.55), radius: 24).entrance()
+            LogoMark().frame(height: 64).foregroundStyle(Color.ink).entrance()
             VStack(spacing: 8) {
                 Text(store.isTemporary ? "Temporary chat" : "How can I help?")
                     .font(.title.weight(.bold))
