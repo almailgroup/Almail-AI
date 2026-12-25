@@ -112,12 +112,11 @@ struct Composer: View {
                 thinkLongerChip.transition(.scale(scale: 0.7, anchor: .leading).combined(with: .opacity))
             }
             HStack(alignment: .bottom, spacing: 0) {
-                Button("Add files and tools", systemImage: "plus") { isAdding = true }
-                    .labelStyle(.iconOnly)
-                    .font(.title3.weight(.medium))
-                    .frame(width: 46, height: 46)
-                    .contentShape(.circle)
-                    .buttonStyle(PressableStyle())
+                Button { isAdding = true } label: {
+                    Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: 46, height: 46).contentShape(.circle)
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Add files and tools")
                 TextField(dictation.state == .listening ? "Listening…" : "Ask anything", text: $store.draft.text, axis: .vertical)
                     .lineLimit(1...7)
                     .focused($isFocused)
