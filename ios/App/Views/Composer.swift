@@ -133,12 +133,13 @@ struct Composer: View {
                     // Small again once it's left alone.
                     .lineLimit(1...(isFocused || dictation.state != .idle ? 7 : 2))
                     .focused($isFocused)
-                    .background(alignment: .leading) { if hasIdeas { IdeasView() } }
                     .padding(.vertical, 12)
                     .padding(.leading, 3)
                     .accessibilityLabel("Message")
                     .accessibilityIdentifier("message")
                     .submitLabel(.return)
+                    // Last, so the ideas don't become part of the field for VoiceOver.
+                    .background(alignment: .leading) { if hasIdeas { IdeasView().padding(.leading, 3) } }
                 microphone
                 if let action { actionButton(action).transition(.scale(scale: 0.3).combined(with: .opacity)) }
             }
