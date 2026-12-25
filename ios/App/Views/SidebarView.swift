@@ -69,7 +69,7 @@ struct SidebarView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .trailing)))
             } else {
                 HStack(spacing: 11) {
-                    LogoTile(size: 44)
+                    LogoMark(first: .highlight, second: .ink).frame(width: 44)
                     Wordmark().frame(height: 17)
                 }
                 .foregroundStyle(Color.ink)

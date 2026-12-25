@@ -48,6 +48,10 @@ struct Wordmark: View {
 
 /// Linked green and black blocks, two pairs that lock together. The same shape as the app's icon.
 struct LogoMark: View {
+    /// Made for white. On anything else, pass colors that stand out.
+    var first = Color(red: 0.004, green: 0.475, blue: 0.435)
+    var second = Color(red: 0.043, green: 0.059, blue: 0.055)
+
     private struct Blocks: Shape {
         let data: String
         func path(in rect: CGRect) -> Path { outline(data, in: Logo.markBox, fitting: rect) }
@@ -55,8 +59,8 @@ struct LogoMark: View {
 
     var body: some View {
         ZStack {
-            Blocks(data: Logo.green).fill(Color(red: 0.004, green: 0.475, blue: 0.435))
-            Blocks(data: Logo.black).fill(Color(red: 0.043, green: 0.059, blue: 0.055))
+            Blocks(data: Logo.green).fill(first)
+            Blocks(data: Logo.black).fill(second)
         }
         .aspectRatio(Logo.markBox.width / Logo.markBox.height, contentMode: .fit)
         .environment(\.layoutDirection, .leftToRight)
