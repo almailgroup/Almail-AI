@@ -15,10 +15,15 @@ struct MessageList: View {
     @State private var isNearEnd = true
     /// The height that the bars and keyboard leave free.
     @State private var room: CGFloat = 0
+    /// The same without the keyboard, which is on its way out when a question is sent.
+    @State private var fullRoom: CGFloat = 0
     /// The question held at the top.
     @State private var pinned: String?
     /// Whether that question is still where it was put. The end of its reply doesn't move it, only the reader does.
     @State private var isHeld = false
+    /// Whether the question is on its way to the top.
+    @State private var isSettling = false
+    @State private var place = Place()
     /// Whether the last question and its reply need more than one screen.
     @State private var isLastLong = false
     /// Goes up each time a finger moves the page.
@@ -27,6 +32,7 @@ struct MessageList: View {
     @State private var highlighted: String?
 
     private static let end = "end"
+    nonisolated private static let page = "page"
 
     /// A question and everything that follows it.
     private struct Turn: Identifiable {
@@ -80,13 +86,15 @@ struct MessageList: View {
                         if isLast { isLastLong = height > room }
                     }
                     // Room for the reply, so the question can go to the top. One point is for the end.
-                    .frame(minHeight: isLast && turn.id == pinned ? max(0, room - 1) : nil, alignment: .top)
+                    .frame(minHeight: isLast && turn.id == pinned ? max(0, (isSettling ? max(fullRoom, room) : room) - 1) : nil, alignment: .top)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.page)).minY } action: { place.turns[turn.id] = $0 }
                     .id(turn.id)
                 }
             }
             .padding(.horizontal, 18)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
+            .coordinateSpace(.named(Self.page))
             Color.clear.frame(height: 1).id(Self.end)
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -106,20 +114,27 @@ struct MessageList: View {
         .scrollDismissesKeyboard(.interactively)
         .simultaneousGesture(TapGesture().onEnded { UIApplication.shared.hideKeyboard() })
         .modifier(MinimizingToolbar())
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { place.top = $1 }
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
-            if room != new.room { room = new.room }
+            if room != new.room {
+                room = new.room
+                // Turned on its side, everything is measured anew.
+                fullRoom = old.width == new.width ? max(fullRoom, old.room, new.room) : new.room
+            }
             if isTall != new.isTall { isTall = new.isTall }
             if isNearEnd != new.isNearEnd { withAnimation(.snappy) { isNearEnd = new.isNearEnd } }
-            if isHeld, old.room != new.room, let pinned {
-                // The keyboard or a bar came or went.
-                bring(pinned, reader, after: [40])
-            }
             if isHeld, liveID == nil, old.isNearEnd, new.room < old.room - 100 {
                 // The keyboard came up, and would hide the end of the reply.
                 isHeld = false
                 follow(true)
                 reader.scrollTo(Self.end, anchor: .bottom)
-            } else if new.isNearEnd || !new.isTall {
+                return
+            }
+            if isHeld, !isSettling, old.room != new.room, let pinned {
+                // The keyboard or a bar came or went.
+                bring(pinned, reader)
+            }
+            if new.isNearEnd || !new.isTall {
                 // While a reply is written, it takes a finger to start following.
                 if liveID == nil, !isHeld { follow(true) }
             } else if old.height == new.height, old.room == new.room {
@@ -138,7 +153,7 @@ struct MessageList: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if isTall, !isNearEnd, !isFollowing { latestButton(reader) }
+            if isTall, !isNearEnd, !isFollowing, !isSettling { latestButton(reader) }
         }
         .onChange(of: asked, initial: true) { _, asked in
             if let asked { pin(asked.turn, reader) }
@@ -191,18 +206,32 @@ struct MessageList: View {
         pinned = turn
         isHeld = true
         follow(false)
-        // Once the room has been made, and again when everything has settled.
-        bring(turn, reader, after: [40, 560])
+        bring(turn, reader)
     }
 
-    private func bring(_ turn: String, _ reader: ScrollViewProxy, after waits: [Int]) {
+    /// Moves a question to the top, and makes sure that it gets there.
+    ///
+    /// The keyboard is closing at the same time, and a page that changes size can stop a scroll halfway.
+    private func bring(_ turn: String, _ reader: ScrollViewProxy) {
         let drags = drags
-        Task {
-            for wait in waits {
+        isSettling = true
+        place.settling?.cancel()
+        place.settling = Task {
+            var timesRight = 0
+            // The first wait lets the room be made.
+            for wait in [40] + Array(repeating: 400, count: 11) {
                 try? await Task.sleep(for: .milliseconds(wait))
-                guard isHeld, pinned == turn, self.drags == drags else { return }
-                withAnimation(.smooth) { reader.scrollTo(turn, anchor: .top) }
+                // Another question has taken over.
+                if Task.isCancelled { return }
+                guard isHeld, pinned == turn, self.drags == drags, timesRight < 2 else { break }
+                if let top = place.turns[turn], abs(top - place.top) < 2 {
+                    timesRight += 1
+                } else {
+                    timesRight = 0
+                    withAnimation(.smooth(duration: 0.35)) { reader.scrollTo(turn, anchor: .top) }
+                }
             }
+            isSettling = false
         }
     }
 
@@ -233,8 +262,19 @@ struct MessageList: View {
     }
 }
 
+/// Where things are on the page. It changes with every step of a scroll, so it doesn't redraw anything.
+@MainActor
+private final class Place {
+    /// What is at the top of the screen, right below the bar.
+    var top: CGFloat = 0
+    /// Where each turn starts.
+    var turns: [String: CGFloat] = [:]
+    var settling: Task<Void, Never>?
+}
+
 /// How the conversation fits on the screen.
 private struct Fit: Equatable {
+    var width: CGFloat
     var height: CGFloat
     /// What the bars and keyboard leave free.
     var room: CGFloat
@@ -242,6 +282,7 @@ private struct Fit: Equatable {
     var isTall: Bool { height > room + 1 }
 
     init(_ geometry: ScrollGeometry) {
+        width = geometry.containerSize.width
         height = geometry.contentSize.height
         room = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
         isNearEnd = geometry.visibleRect.maxY >= geometry.contentSize.height + geometry.contentInsets.bottom - 60

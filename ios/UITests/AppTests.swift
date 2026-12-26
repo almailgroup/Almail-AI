@@ -84,7 +84,7 @@ final class AppTests: XCTestCase {
         let question = app.scrollViews.staticTexts[text].firstMatch.frame
         let answer = app.descendants(matching: .any).matching(identifier: "answer").allElementsBoundByIndex.last?.frame ?? .zero
         // Any higher, and it's hidden behind the bar.
-        XCTAssertTrue((90...app.frame.height * 0.3).contains(question.minY), "“\(text)” isn't at the top: \(question)", line: line)
+        XCTAssertTrue((90...170).contains(question.minY), "“\(text)” isn't at the top: \(question)", line: line)
         XCTAssertTrue((question.maxY...question.maxY + 90).contains(answer.minY), "The reply isn't right below “\(text)”: \(answer)", line: line)
     }
 
