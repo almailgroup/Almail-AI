@@ -162,7 +162,7 @@ for (const [name, env] of [["in memory", {}], ["with a database", { DB: d1() }]]
 
 test("tells the site it is ready, without revealing the key", async () => {
   const response = await worker.fetch(new Request("https://worker.test/", { headers: { Origin: SITE } }), { GEMINI_API_KEY: "secret-key" });
-  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true, version: 7, search: "wikipedia" });
+  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true, version: 8, search: "wikipedia" });
 });
 
 test("each person in an office has their own limit, and the office has one too", async () => {
@@ -337,7 +337,7 @@ test("says it's slow when every model stays silent, and lets them all go", async
   await begun(calls);
   await seconds(77);
   assert.deepEqual(said(await answer), [{ type: "error", code: "slow" }]);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   assert.ok(calls.every(({ signal }) => signal.aborted));
 });
 
@@ -401,9 +401,10 @@ test("doesn't wait minutes when nobody is left to ask", async () => {
   const calls = gemini(silent, () => new Response("PerDay", { status: 429 }));
   const answer = post({ ...hello, think: true }).then(all);
   await begun(calls);
-  await seconds(56);
+  await seconds(80);
   assert.deepEqual(said(await answer), [{ type: "error", code: "slow" }]);
-  assert.equal(calls.length, 4);
+  // The last one is the light model that hadn't been asked yet.
+  assert.equal(calls.length, 5);
 });
 
 test("one model refusing doesn't stop another that is thinking", async () => {
@@ -438,7 +439,8 @@ test("a model that stalls half way is backed up, and the lightest gets a second 
   ownClock();
   const none = gemini(spent);
   assert.deepEqual(said(await post({ ...hello, think: true }).then(all)), [{ type: "error", code: "quota" }]);
-  assert.equal(none.length, 4);
+  // Four that think, and the light one that hadn't been asked.
+  assert.equal(none.length, 5);
 });
 
 /** Stands in for Gemini and the search services together. */
@@ -595,4 +597,49 @@ test("says why a search failed, without saying what was searched for", async () 
   const { searches } = (await all(await post(hello, { env: { TAVILY_API_KEY: "tvly" } }))).at(-1);
   assert.equal(searches[0].trouble, "tavily 429,wikipedia 403");
   assert.doesNotMatch(JSON.stringify(searches), /secret/);
+});
+
+const thinksLonger = ({ body }) => body.generationConfig.thinkingConfig.thinkingLevel === "high";
+
+test("when all the models have gone quiet, one answers quickly from what was found", async () => {
+  ownClock();
+  const quick = timed([1, says("779 USD [1]", "STOP")]);
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    if (new URL(url).hostname === "api.tavily.com") return Response.json({ results: [page] });
+    const call = { url: String(url), body: JSON.parse(new TextDecoder().decode(init.body)), signal: init.signal };
+    asked.push(call);
+    if (asked.length === 1) return wants("KWD to USD")();
+    return (thinksLonger(call) ? silent : quick)(init);
+  };
+  const answer = post({ messages: [{ role: "user", text: "250 KWD?" }], think: true }, { env: { TAVILY_API_KEY: "tvly" } }).then(all);
+  await begun(asked);
+  await seconds(100);
+  assert.equal((await answer).filter(({ type }) => type === "text").map(({ text }) => text).join(""), `779 USD [example.com](${page.url})`);
+  const last = asked.at(-1);
+  assert.equal(names([last])[0], "gemini-3.5-flash-lite");
+  assert.equal(asked.filter((call) => !thinksLonger(call)).length, 1);
+  assert.match(JSON.stringify(last.body.contents), /already found/);
+  assert.ok(!last.body.tools.some((tool) => tool.code_execution));
+});
+
+test("when all the models were busy, a light one is tried once more", async () => {
+  const calls = gemini(...Array.from({ length: 4 }, () => () => new Response("busy", { status: 503 })), () => sse(says("ok", "STOP")));
+  assert.deepEqual(said(await post({ ...hello, think: true }).then(all)), [{ type: "text", text: "ok" }, { type: "done" }]);
+  assert.equal(thinksLonger(calls.at(-1)), false);
+  // And it doesn't go on forever.
+  const none = gemini(() => new Response("bad", { status: 400 }));
+  assert.equal(said(await post({ ...hello, think: true }).then(all))[0].type, "error");
+  assert.ok(none.length < 14, String(none.length));
+});
+
+test("the last resort waits for one that is still thinking", async () => {
+  ownClock();
+  const spent = () => new Response("PerDay", { status: 429 });
+  const calls = gemini(timed([10, thought], [25, thought], [40, thought], [55, says("exact", "STOP")]), spent);
+  const answer = post({ ...hello, think: true }).then(all);
+  await begun(calls);
+  await seconds(60);
+  assert.equal(said(await answer)[0].text, "exact");
+  assert.ok(calls.every(thinksLonger));
 });

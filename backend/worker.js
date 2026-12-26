@@ -19,6 +19,12 @@ const SETTINGS = {
   models: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"],
   /** The same, for "Think longer". The lightest one is there twice, because it has the most free quota left for a second try. */
   thinkingModels: ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-helium", "gemini-3.5-flash-lite"],
+  /**
+   * When all of those have gone quiet or failed, one of the first list is asked for a quick answer
+   * from what was found, without thinking longer. This is how long "Think longer" waits before
+   * that, because a quick answer is worse than a slow one.
+   */
+  lastResortSeconds: 25,
   /** How long a model may stay silent before the next one is asked too. Thinking out loud isn't silence. */
   patienceSeconds: 8,
   /** The same for "Think longer", once a model has started. Google lets a calculation run for 30 seconds. */
@@ -44,7 +50,7 @@ const SETTINGS = {
   sitePerDay: 500,
 };
 
-const VERSION = 7;
+const VERSION = 8;
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
 const MAX_BODY_BYTES = 14_000_000;
 const MAX_MESSAGES = 60;
@@ -219,7 +225,7 @@ function buildRequest({ messages, instructions, think }) {
      * The rounds are what a model searched for so far, and what was found. What's
      * known is what other models found before this one was asked.
      */
-    toBody: ({ calculates, searches }, rounds = [], known = []) =>
+    toBody: ({ calculates, searches, quick }, rounds = [], known = []) =>
       JSON.stringify({
         system_instruction: {
           parts: [{
@@ -244,8 +250,8 @@ function buildRequest({ messages, instructions, think }) {
             }
           : {}),
         generationConfig: {
-          maxOutputTokens: think ? 65536 : 16384,
-          thinkingConfig: { thinkingLevel: think ? "high" : "low", includeThoughts: true },
+          maxOutputTokens: think && !quick ? 65536 : 16384,
+          thinkingConfig: { thinkingLevel: think && !quick ? "high" : "low", includeThoughts: true },
         },
       }),
   };
@@ -281,14 +287,15 @@ async function* answer({ think, question, calculates, toBody }, env, stopped) {
   const all = think ? SETTINGS.thinkingModels : SETTINGS.models;
   const awake = all.filter((model) => !(resting.get(model) > Date.now()));
   // If every model is resting, try them anyway.
-  const waiting = awake.length ? awake : [...all];
+  let waiting = awake.length ? awake : [...all];
+  let hasLastResort = true;
   const deadline = Date.now() + (think ? SETTINGS.thinkingGiveUpSeconds : SETTINGS.giveUpSeconds) * 1000;
   const problems = new Set();
   const running = new Set();
   // Bytes, so that asking several models doesn't mean encoding a big file several times.
   const tools = { calculates, searches: true };
-  const encode = (rounds, known) => new TextEncoder().encode(toBody(tools, rounds, known));
-  let body = encode();
+  const encode = (using, rounds, known) => new TextEncoder().encode(toBody(using, rounds, known));
+  let body = encode(tools);
   // Big files take a while just to arrive.
   const patience = SETTINGS.patienceSeconds * (body.length > 1_000_000 ? 2 : 1) * 1000;
 
@@ -351,8 +358,8 @@ async function* answer({ think, question, calculates, toBody }, env, stopped) {
 
   const ask = async (attempt) => {
     const rounds = attempt.rounds;
-    const using = { ...tools };
-    const sent = rounds.length || attempt.known.length ? encode(rounds, attempt.known) : body;
+    const using = attempt.quick ? { ...tools, calculates: false, quick: true } : { ...tools };
+    const sent = rounds.length || attempt.known.length || attempt.quick ? encode(using, rounds, attempt.known) : body;
     const response = await fetch(`${GEMINI}/${attempt.model}:streamGenerateContent?alt=sse`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -363,9 +370,9 @@ async function* answer({ think, question, calculates, toBody }, env, stopped) {
       const detail = await response.text();
       if (response.status === 400 && !detail.includes("API_KEY_INVALID") && (using.calculates || using.searches)) {
         // Some files can't be combined with calculating, so ask without it, and then without searching.
-        if (tools.calculates === using.calculates && tools.searches === using.searches) {
+        if ((attempt.quick || tools.calculates === using.calculates) && tools.searches === using.searches) {
           tools[using.calculates ? "calculates" : "searches"] = false;
-          body = encode();
+          body = encode(tools);
         }
         // What was found belongs to a conversation that wasn't accepted.
         attempt.rounds = [];
@@ -413,16 +420,27 @@ async function* answer({ think, question, calculates, toBody }, env, stopped) {
     report(attempt, { finished: finish ?? "no ending" });
   };
 
-  const failed = new Set();
+  const failed = new Map();
   const askNext = () => {
     heard = Date.now();
-    let model;
-    do model = waiting.shift();
-    while (failed.has(model));
+    let model = waiting.shift();
+    let quick = false;
+    if (!model && hasLastResort) {
+      hasLastResort = false;
+      quick = true;
+      // One that was only busy for a moment may be free again.
+      model = SETTINGS.models.find((other) => !failed.has(other)) ?? SETTINGS.models.find((other) => failed.get(other) === "busy");
+    }
     if (!model) return;
-    const attempt = { model, controller: new AbortController(), began: heard, silent: true, rounds: [], known: known.slice(0, MAX_PAGES * 2) };
+    const attempt = { model, quick, controller: new AbortController(), began: heard, silent: true, rounds: [], known: known.slice(0, MAX_PAGES * 2) };
     running.add(attempt);
     ask(attempt).catch((error) => report(attempt, { failed: "busy", rest: attempt.silent ? 15 : 0, outcome: "error", detail: error }));
+  };
+
+  /** Asks another in place of one that failed. The last resort waits while others are still thinking longer. */
+  const replace = () => {
+    if (think && running.size && !waiting.length) heard = Date.now();
+    else askNext();
   };
 
   const stop = () => wake();
@@ -437,7 +455,8 @@ async function* answer({ think, question, calculates, toBody }, env, stopped) {
         // One that is thinking longer gets time to finish, because another would only answer worse, sooner.
         const working = think ? [...running].filter((attempt) => !attempt.silent && !attempt.stalled) : [];
         let wait = patience;
-        if (winner || !waiting.length) wait = SETTINGS.pauseSeconds * 1000;
+        if (winner || !(waiting.length || hasLastResort)) wait = SETTINGS.pauseSeconds * 1000;
+        else if (think && !waiting.length) wait = SETTINGS.lastResortSeconds * 1000;
         else if (working.some((attempt) => attempt.state === "calculating")) wait = SETTINGS.calculatingPatienceSeconds * 1000;
         else if (working.length) wait = SETTINGS.thinkingPatienceSeconds * 1000;
         const until = Math.min(winner ? Infinity : deadline, heard + wait);
@@ -453,7 +472,7 @@ async function* answer({ think, question, calculates, toBody }, env, stopped) {
           yield* rest();
           yield { type: "error", code: "cut" };
           return;
-        } else if (Date.now() >= deadline || !waiting.length) {
+        } else if (Date.now() >= deadline || !(waiting.length || hasLastResort)) {
           yield { type: "error", code: "slow" };
           return;
         } else {
@@ -505,7 +524,7 @@ async function* answer({ think, question, calculates, toBody }, env, stopped) {
           return;
         }
         problems.add(news.finished === "MAX_TOKENS" ? "slow" : "busy");
-        askNext();
+        replace();
       } else {
         end(from, news.outcome, news.detail);
         // Another model can't fix a wrong key, but one model may be closed to this key.
@@ -515,9 +534,11 @@ async function* answer({ think, question, calculates, toBody }, env, stopped) {
           return;
         }
         problems.add(news.failed);
-        failed.add(from.model);
+        failed.set(from.model, news.failed);
+        // One that just failed isn't asked a second time.
+        waiting = waiting.filter((model) => model !== from.model);
         if (news.rest) resting.set(from.model, Date.now() + news.rest * 1000);
-        askNext();
+        replace();
       }
       if (!running.size && !waiting.length) {
         yield { type: "error", code: PROBLEMS.find((problem) => problems.has(problem)) ?? "busy" };

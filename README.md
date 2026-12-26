@@ -88,7 +88,7 @@ There are no accounts yet.
    it to the Worker under **Bindings**, with the variable name `DB`. The Worker
    sets up its own table. Without it the limits are only approximate.
 6. To check that it's the latest version, open the Worker's address in a
-   browser. It should say `"version":7`, and `"search":"web"` if the
+   browser. It should say `"version":8`, and `"search":"web"` if the
    Tavily key is in place.
 
 If `worker.js` changes, repeat steps 1 and 2. The site works with older versions
