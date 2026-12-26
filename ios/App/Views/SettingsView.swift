@@ -98,6 +98,16 @@ private struct GeneralView: View {
             // Shows what was chosen.
             .onChange(of: settings.haptics) { store.play(.think) }
             Section {
+                Picker("Open links", selection: $settings.links) {
+                    Text("In the app").tag(LinkPlace.app)
+                    Text("In your browser").tag(LinkPlace.browser)
+                }
+                .listRowBackground(Color.card)
+            } footer: {
+                Text("Pages opened in the app have a button for your browser too.")
+            }
+            .onChange(of: settings.links) { store.play(.tap) }
+            Section {
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                 } label: {

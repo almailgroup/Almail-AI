@@ -37,6 +37,7 @@ final class AppSettings {
     var movingBackground: Bool { didSet { defaults.set(movingBackground, forKey: "movingBackground") } }
     var backdrop: Backdrop { didSet { defaults.set(backdrop.rawValue, forKey: "backdrop") } }
     var haptics: HapticLevel { didSet { defaults.set(haptics.rawValue, forKey: "hapticLevel") } }
+    var links: LinkPlace { didSet { defaults.set(links.rawValue, forKey: "links") } }
     /// "en", "ar" or another language. Nil follows the app's language.
     var voiceLanguage: String? { didSet { defaults.set(voiceLanguage, forKey: "voiceLanguage") } }
     /// Whether the person has agreed to send messages to Google's Gemini.
@@ -54,6 +55,7 @@ final class AppSettings {
         // Before there were levels, haptics were on or off.
         let wasOff = defaults.object(forKey: "haptics") != nil && !defaults.bool(forKey: "haptics")
         haptics = defaults.string(forKey: "hapticLevel").flatMap(HapticLevel.init) ?? (wasOff ? .off : .strong)
+        links = defaults.string(forKey: "links").flatMap(LinkPlace.init) ?? .app
         voiceLanguage = defaults.string(forKey: "voiceLanguage")
         hasAgreed = defaults.bool(forKey: "hasAgreed")
         visitor = defaults.string(forKey: "visitor") ?? UUID().uuidString.lowercased()

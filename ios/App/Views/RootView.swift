@@ -28,7 +28,9 @@ struct RootView: View {
         }
         // Only ordinary links, whatever a reply contains.
         .environment(\.openURL, OpenURLAction { url in
-            ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
+            guard ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return .discarded }
+            store.play(.lift)
+            return settings.links == .app && WebPage.show(url, theme: settings.theme) ? .handled : .systemAction
         })
     }
 

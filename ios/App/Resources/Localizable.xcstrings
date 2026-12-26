@@ -2856,6 +2856,74 @@
           }
         }
       }
+    },
+    "In the app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the app"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "داخل التطبيق"
+          }
+        }
+      }
+    },
+    "In your browser" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In your browser"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في متصفحك"
+          }
+        }
+      }
+    },
+    "Open links" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open links"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح الروابط"
+          }
+        }
+      }
+    },
+    "Pages opened in the app have a button for your browser too." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pages opened in the app have a button for your browser too."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الصفحات المفتوحة داخل التطبيق فيها أيضًا زر لفتحها في متصفحك."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

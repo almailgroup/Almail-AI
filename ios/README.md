@@ -7,6 +7,7 @@ A native app written in Swift and SwiftUI, with Apple's Liquid Glass. It needs i
 - Chats with replies that appear as they're written. Stop, continue, try again, and edit with earlier versions kept.
 - Photos, camera, PDF, Word, Excel, PowerPoint and text files.
 - Searches the web when a question needs it, with links to the pages it used.
+- Opens those links on top of the chat, with a button for your own browser.
 - Voice typing and read aloud.
 - Moving backgrounds, each with its own colors: Aurora, Christmas, Night sky, Ocean, Desert, Forest, Rose, or Plain. They're chosen in Settings, under Customize.
 - Search, pin, rename, share and delete chats, and temporary chats that are never saved.

@@ -279,6 +279,33 @@ final class AppTests: XCTestCase {
         snap("19d Christmas chosen")
     }
 
+    /// Links open on top of the chat, or in the browser if that was chosen.
+    func testLinks() {
+        for place in ["app", "browser"] {
+            launch(more: ["-links", place])
+            send("How do I make coffee?")
+            waitUntilFinished()
+            scrollToEnd()
+            let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Enjoy your")).firstMatch
+            XCTAssertTrue(line.waitForExistence(timeout: 10))
+            let link = app.links["coffee"]
+            if link.exists { link.tap() } else { line.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap() }
+            guard place == "app" else {
+                XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 20), "The browser didn't open")
+                continue
+            }
+            let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Done"])).firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 20), "The page didn't open in the app")
+            Thread.sleep(forTimeInterval: 3)
+            snap("26 Link in the app")
+            print("BROWSER BUTTONS", app.buttons.allElementsBoundByIndex.map(\.label))
+            XCTAssertEqual(app.state, .runningForeground)
+            close.tap()
+            XCTAssertTrue(message.waitForExistence(timeout: 10))
+            XCTAssertTrue(line.isHittable, "The chat didn't come back")
+        }
+    }
+
     func testChristmasAndSearching() {
         launch(backdrop: "christmas")
         see("How can I help?")
