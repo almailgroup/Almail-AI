@@ -99,7 +99,7 @@ enum BackdropScenes {
         }
 
         static float3 look(texture2d<float> photo, float2 uv) {
-            constexpr sampler smooth(filter::linear, mip_filter::linear, address::mirrored_repeat);
+            constexpr sampler smooth(filter::linear, address::mirrored_repeat);
             return photo.sample(smooth, uv).rgb;
         }
 

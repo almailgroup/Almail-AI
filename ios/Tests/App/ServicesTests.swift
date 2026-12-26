@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import Metal
 import SwiftUI
 import Testing
 @testable import AlmailAI
@@ -168,6 +169,19 @@ struct BackdropTests {
         for isLight in [false, true] {
             let picture = backdrop.picture(isLight: isLight).flatMap { Picture.read($0, isLight: isLight, side: 640, on: painter.device) }
             #expect(picture?.texture.height == 640, "No picture for \(backdrop)")
+        }
+    }
+
+    /// The page with all the themes asks for every picture at once.
+    @Test(.timeLimit(.minutes(1))) func picturesLoadTogether() async throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        await withTaskGroup(of: Bool.self) { group in
+            for backdrop in Backdrop.allCases where backdrop.isPicture {
+                for isLight in [false, true] {
+                    group.addTask { await Picture.load(backdrop, isLight: isLight, isSmall: true, on: device) != nil }
+                }
+            }
+            for await isLoaded in group { #expect(isLoaded) }
         }
     }
 

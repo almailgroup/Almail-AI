@@ -234,13 +234,18 @@ final class Picture: @unchecked Sendable {
         return cache
     }()
 
+    /// One at a time and away from Swift's shared threads, so a page full of them can't hold up anything else.
+    private static let line = DispatchQueue(label: "pictures", qos: .userInitiated)
+
     /// A small one is enough for a tile, and takes a tenth of the memory.
     @MainActor static func load(_ backdrop: Backdrop, isLight: Bool, isSmall: Bool, on device: any MTLDevice) async -> Picture? {
         let key = "\(backdrop.rawValue) \(isLight) \(isSmall)" as NSString
         if let picture = recent.object(forKey: key) { return picture }
         guard let url = backdrop.picture(isLight: isLight) else { return nil }
-        let picture = await Task.detached(priority: .userInitiated) { read(url, isLight: isLight, side: isSmall ? 640 : 2048, on: device) }.value
-        if let picture { recent.setObject(picture, forKey: key, cost: isSmall ? 1_600_000 : 17_000_000) }
+        let picture: Picture? = await withCheckedContinuation { done in
+            line.async { done.resume(returning: read(url, isLight: isLight, side: isSmall ? 640 : 2048, on: device)) }
+        }
+        if let picture { recent.setObject(picture, forKey: key, cost: isSmall ? 1_300_000 : 13_000_000) }
         return picture
     }
 
@@ -249,7 +254,16 @@ final class Picture: @unchecked Sendable {
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side, kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-              let texture = try? MTKTextureLoader(device: device).newTexture(cgImage: image, options: [.SRGB: false, .generateMipmaps: true]) else { return nil }
+              let context = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let shape = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: image.width, height: image.height, mipmapped: false)
+        guard let dots = context.data, let texture = device.makeTexture(descriptor: shape) else { return nil }
+        withExtendedLifetime(context) {
+            texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: dots, bytesPerRow: context.bytesPerRow)
+        }
         return Picture(texture: texture, isLight: isLight)
     }
 }
