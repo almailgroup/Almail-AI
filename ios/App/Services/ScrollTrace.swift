@@ -33,6 +33,7 @@ final class ScrollTrace: NSObject {
     private func turn(_ activity: CFRunLoopActivity) {
         let now = CACurrentMediaTime()
         if activity == .afterWaiting { woke = now; return }
+        if woke > 0, moving == nil, now - woke > 0.12 { Self.log(String(format: "at rest, busy for %.0fms\n", (now - woke) * 1000)) }
         guard woke > 0, moving != nil else { return }
         let took = (now - woke) * 1000
         turns += 1

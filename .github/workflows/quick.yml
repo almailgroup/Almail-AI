@@ -40,13 +40,18 @@ jobs:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:" build.log; exit 1; }
       - name: Test
         run: |
+          # Looks at what the app is busy with while the page moves.
+          (
+            until [ -f /tmp/almail-scroll.txt ] && grep -q moved /tmp/almail-scroll.txt; do sleep 0.5; done
+            for i in 1 2; do sample "$(pgrep -x AlmailAI | head -1)" 6 1 -mayDie -file /tmp/almail-sample-$i.txt > /dev/null 2>&1; sleep 4; done
+          ) &
           for t in testScrolling; do
             ./test.sh $t UITests/AppTests/$t || failed=1
           done
           exit ${failed:-0}
       - name: What happened
         if: always()
-        run: tail -n +1 /tmp/almail-*.txt
+        run: tail -n +1 /tmp/almail-scroll.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -54,4 +59,5 @@ jobs:
           path: |
             ios/screenshots
             ios/*.log
+            /tmp/almail-*.txt
           retention-days: 3

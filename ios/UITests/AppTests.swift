@@ -177,6 +177,7 @@ final class AppTests: XCTestCase {
             for _ in 1...9 { page.swipeUp(velocity: .fast) }
             snap("30 Long chat, \(backdrop)")
             guard backdrop == "aurora" else { continue }
+            page.swipeDown(velocity: .slow)
             openSidebar()
             app.buttons["See all"].tap()
             Thread.sleep(forTimeInterval: 1)
