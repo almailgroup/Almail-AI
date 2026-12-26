@@ -92,6 +92,9 @@ private final class SceneView: UIView {
     private var strength: Float
     private var speed: Float
     private var last: CFTimeInterval = 0
+    private var isDrawing = false
+    /// Whether something changed while a picture was being drawn.
+    private var isBehind = false
 
     override class var layerClass: AnyClass { CAMetalLayer.self }
 
@@ -156,16 +159,29 @@ private final class SceneView: UIView {
         guard window != nil, bounds.width > 0, let layer = layer as? CAMetalLayer else { return }
         // How wide the picture is, in points.
         let width = look.isMiniature ? 390 : bounds.width
-        painter?.draw(in: layer, scale: Float(width / layer.drawableSize.width), time: time, strength: strength, light: look.isLight ? 1 : 0)
+        // If the chip is still busy with the last picture, this one waits, so they never pile up.
+        guard !isDrawing else {
+            isBehind = true
+            return
+        }
+        isDrawing = true
+        isBehind = false
+        painter?.draw(in: .init(layer: layer), width: Float(width), time: time, strength: strength, light: look.isLight ? 1 : 0) { [weak self] in
+            guard let self else { return }
+            isDrawing = false
+            // One that moves will be drawn again soon anyway.
+            if isBehind, link == nil { draw() }
+        }
     }
 }
 
 /// Keeps what is slow to make, for as long as the app is open.
-@MainActor
-final class ScenePainter {
-    private static var painters: [Backdrop: ScenePainter] = [:]
+///
+/// Draws on a queue of its own. Waiting for the graphics chip on the main thread would hold up a scroll.
+final class ScenePainter: @unchecked Sendable {
+    @MainActor private static var painters: [Backdrop: ScenePainter] = [:]
 
-    static func painter(for backdrop: Backdrop) -> ScenePainter? {
+    @MainActor static func painter(for backdrop: Backdrop) -> ScenePainter? {
         if painters[backdrop] == nil { painters[backdrop] = ScenePainter(backdrop) }
         return painters[backdrop]
     }
@@ -173,9 +189,10 @@ final class ScenePainter {
     let device: any MTLDevice
     private let queue: any MTLCommandQueue
     private let pipeline: any MTLRenderPipelineState
+    private let line = DispatchQueue(label: "backdrop", qos: .userInitiated)
 
     /// The same order as in the shader.
-    private struct Inputs {
+    struct Inputs: Sendable {
         var size: SIMD2<Float>
         var time: Float
         var strength: Float
@@ -197,13 +214,24 @@ final class ScenePainter {
         self.pipeline = pipeline
     }
 
-    fileprivate func draw(in layer: CAMetalLayer, scale: Float, time: Float, strength: Float, light: Float) {
+    /// A layer that may be drawn in from any thread, which Metal allows.
+    fileprivate struct Canvas: @unchecked Sendable { let layer: CAMetalLayer }
+
+    fileprivate func draw(in canvas: Canvas, width: Float, time: Float, strength: Float, light: Float, then: @escaping @MainActor @Sendable () -> Void) {
+        line.async { [self] in
+            autoreleasepool { paint(canvas.layer, width: width, time: time, strength: strength, light: light) }
+            DispatchQueue.main.async { then() }
+        }
+    }
+
+    private func paint(_ layer: CAMetalLayer, width: Float, time: Float, strength: Float, light: Float) {
         guard let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        let scale = width / Float(drawable.texture.width)
         let size = SIMD2(Float(drawable.texture.width), Float(drawable.texture.height)) * scale
         var inputs = Inputs(size: size, time: time, strength: strength, light: light, scale: scale)
         encoder.setRenderPipelineState(pipeline)

@@ -64,7 +64,7 @@ struct ChatView: View {
     @ViewBuilder
     private func menu(for chat: Chat) -> some View {
         Section(chat.title) {
-            ShareLink(item: chat.markdown(you: String(localized: "You")), preview: SharePreview(chat.title))
+            ShareLink(item: SharedChat(chat: chat), preview: SharePreview(chat.title))
             Button(chat.pinned ? "Unpin" : "Pin", systemImage: chat.pinned ? "pin.slash" : "pin") { store.togglePin(chat.id) }
             Button("Rename", systemImage: "pencil") {
                 newName = chat.title
@@ -72,6 +72,15 @@ struct ChatView: View {
             }
         }
         Button("Delete", systemImage: "trash", role: .destructive) { withAnimation(.smooth) { store.delete(chat.id) } }
+    }
+}
+
+/// A chat to share. It's only written out once it is shared, not each time its row is drawn.
+struct SharedChat: Transferable {
+    var chat: Chat
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation { $0.chat.markdown(you: String(localized: "You")) }
     }
 }
 

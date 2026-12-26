@@ -21,7 +21,10 @@ private struct Snow: ViewModifier {
             if settings.backdrop.isSnowy {
                 SnowCap(radius: radius, depth: depth, seed: Double(seed % 1000), amount: amount)
                     .fill(LinearGradient(colors: [.white, .white, Color(red: 0.81, green: 0.9, blue: 0.92)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.3)))
-                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                    // A blurred shadow would be worked out again at every step of a scroll.
+                    .background {
+                        SnowCap(radius: radius, depth: depth, seed: Double(seed % 1000), amount: amount).fill(.black.opacity(0.16)).offset(y: 1.5)
+                    }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .transition(.opacity)

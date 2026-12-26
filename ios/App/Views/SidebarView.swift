@@ -214,7 +214,7 @@ struct SidebarView: View {
                 newName = chat.title
                 renaming = chat
             }
-            ShareLink(item: chat.markdown(you: String(localized: "You")), preview: SharePreview(chat.title))
+            ShareLink(item: SharedChat(chat: chat), preview: SharePreview(chat.title))
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { withAnimation(.smooth) { store.delete(chat.id) } }
         }

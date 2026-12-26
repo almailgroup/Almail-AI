@@ -28,8 +28,16 @@ struct MessageList: View {
     @State private var isLastLong = false
     /// Goes up each time a finger moves the page.
     @State private var drags = 0
-    @State private var barHeight: CGFloat = 0
     @State private var highlighted: String?
+    /// Whether messages are only laid out as they come near the screen. Their heights are guesses until then,
+    /// and each wrong guess makes the page jump a little, so only very long chats do this.
+    @State private var isLazy: Bool
+
+    init(chat: Chat) {
+        self.chat = chat
+        let path = chat.path
+        _isLazy = State(initialValue: path.count > 80 || path.reduce(0) { $0 + $1.text.utf8.count } > 80_000)
+    }
 
     private static let end = "end"
     nonisolated private static let page = "page"
@@ -71,25 +79,9 @@ struct MessageList: View {
     }
 
     private func conversation(_ reader: ScrollViewProxy) -> some View {
-        let turns = turns
-        let lastMessage = turns.last?.messages.last?.id
-        return ScrollView {
-            LazyVStack(spacing: 16) {
-                ForEach(turns) { turn in
-                    let isLast = turn.id == turns.last?.id
-                    VStack(alignment: .leading, spacing: 24) {
-                        if chat.temporary, turn.id == turns.first?.id { temporaryNote }
-                        ForEach(turn.messages) { row($0, isLast: $0.id == lastMessage) }
-                    }
-                    .padding(.vertical, 12)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        if isLast { isLastLong = height > room }
-                    }
-                    // Room for the reply, so the question can go to the top. One point is for the end.
-                    .frame(minHeight: isLast && turn.id == pinned ? max(0, (isSettling ? max(fullRoom, room) : room) - 1) : nil, alignment: .top)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.page)).minY } action: { place.turns[turn.id] = $0 }
-                    .id(turn.id)
-                }
+        ScrollView {
+            Group {
+                if isLazy { LazyVStack(spacing: 16) { rows } } else { VStack(spacing: 16) { rows } }
             }
             .padding(.horizontal, 18)
             .frame(maxWidth: 760)
@@ -101,9 +93,8 @@ struct MessageList: View {
         .defaultScrollAnchor(pinned == nil ? .bottom : .top, for: .initialOffset)
         // A chat that fits on the screen starts at the top, and has nothing to follow.
         .defaultScrollAnchor(isFollowing && isTall ? .bottom : .top, for: .sizeChanges)
-        // Words fade out before they reach the title, so the two never overlap.
-        .scrollEdgeEffectHidden(true, for: .top)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
+        // Words fade out below the buttons. A mask of our own would redraw the whole page at every step.
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { old, new in
             room = new.height
             // Turned on its side, everything is measured anew.
@@ -117,24 +108,18 @@ struct MessageList: View {
                 follow(true)
             }
         }
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(stops: [.init(color: .clear, location: 0.86), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: barHeight + 6)
-                Rectangle()
-            }
-            .ignoresSafeArea()
-        }
         .scrollDismissesKeyboard(.interactively)
         .simultaneousGesture(TapGesture().onEnded { UIApplication.shared.hideKeyboard() })
         .modifier(MinimizingToolbar(isOn: !isHeld))
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { place.top = $1 }
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
             if isTall != new.isTall { isTall = new.isTall }
-            if isNearEnd != new.isNearEnd { withAnimation(.snappy) { isNearEnd = new.isNearEnd } }
+            if isNearEnd != new.isNearEnd { isNearEnd = new.isNearEnd }
             if isHeld, !isSettling, let pinned, let top = place.turns[pinned], abs(top - place.top) > 2 {
                 bring(pinned, reader)
             }
+            // The page belongs to the finger until it comes to rest.
+            if place.isMoving { return }
             if new.isNearEnd || !new.isTall {
                 // While a reply is written, it takes a finger to start following.
                 if liveID == nil, !isHeld { follow(true) }
@@ -145,6 +130,7 @@ struct MessageList: View {
             }
         }
         .onScrollPhaseChange { old, new in
+            place.isMoving = new == .interacting || new == .decelerating
             if new == .interacting {
                 drags += 1
                 isHeld = false
@@ -154,7 +140,9 @@ struct MessageList: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if isTall, !isNearEnd, !isFollowing, !isSettling { latestButton(reader) }
+            // Only the button is animated. Animating the page as well would make it wobble while it moves.
+            let isShowing = isTall && !isNearEnd && !isFollowing && !isSettling
+            ZStack { if isShowing { latestButton(reader) } }.animation(.snappy, value: isShowing)
         }
         .onChange(of: asked, initial: true) { _, asked in
             if let asked { pin(asked.turn, reader) }
@@ -163,6 +151,35 @@ struct MessageList: View {
             if liveID == nil, isNearEnd, !isHeld { follow(true) }
         }
         .task(id: store.target) { await showTarget(reader) }
+    }
+
+    private var rows: some View {
+        let turns = turns
+        let lastMessage = turns.last?.messages.last?.id
+        return ForEach(turns) { turn in
+            let isLast = turn.id == turns.last?.id
+            VStack(alignment: .leading, spacing: 24) {
+                if chat.temporary, turn.id == turns.first?.id { temporaryNote }
+                ForEach(turn.messages) { row($0, isLast: $0.id == lastMessage) }
+            }
+            .padding(.vertical, 12)
+            // Only the last one is ever held at the top, so the others needn't be measured.
+            .background {
+                if isLast {
+                    Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if isLastLong != (height > room) { isLastLong.toggle() }
+                    }
+                }
+            }
+            // Room for the reply, so the question can go to the top. One point is for the end.
+            .frame(minHeight: isLast && turn.id == pinned ? max(0, (isSettling ? max(fullRoom, room) : room) - 1) : nil, alignment: .top)
+            .background {
+                if isLast {
+                    Color.clear.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.page)).minY } action: { place.turns[turn.id] = $0 }
+                }
+            }
+            .id(turn.id)
+        }
     }
 
     private var temporaryNote: some View {
@@ -237,7 +254,7 @@ struct MessageList: View {
     }
 
     private func follow(_ follows: Bool) {
-        if isFollowing != follows { withAnimation(.snappy) { isFollowing = follows } }
+        if isFollowing != follows { isFollowing = follows }
     }
 
     private func live(_ message: Message) -> LiveReply? {
@@ -271,6 +288,8 @@ private final class Place {
     /// Where each turn starts.
     var turns: [String: CGFloat] = [:]
     var settling: Task<Void, Never>?
+    /// Whether a finger is moving the page, or it's still rolling on.
+    var isMoving = false
 }
 
 /// How the conversation fits on the screen.

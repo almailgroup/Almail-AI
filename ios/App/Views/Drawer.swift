@@ -94,6 +94,8 @@ private struct Card: Shape {
     func path(in rect: CGRect) -> Path {
         let sides = max(insets.leading, insets.trailing)
         let screen = CGRect(x: rect.minX - sides, y: rect.minY - insets.top, width: rect.width + sides * 2, height: rect.height + insets.top + insets.bottom)
+        // A plain rectangle costs nothing to cut out.
+        if radius == 0 { return Path(screen) }
         return Path(roundedRect: screen, cornerRadius: radius, style: .continuous)
     }
 }

@@ -38,6 +38,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.almailgroup.almailai
             CFBundleURLSchemes: [almailai]
+        # Lets everything move at 120 frames a second on an iPhone that can.
+        CADisableMinimumFrameDurationOnPhone: true
         # Only ordinary HTTPS, so there's no export paperwork.
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.productivity

@@ -48,7 +48,7 @@ enum Backdrop: String, CaseIterable, Identifiable {
     var haste: Float { [.aurora, .rose].contains(self) ? 2 : 1.3 }
 
     /// Dots drawn per point. Soft ones need fewer, which saves the battery.
-    var density: CGFloat { [.aurora, .rose].contains(self) ? 1 : 1.5 }
+    var density: CGFloat { [.aurora, .rose].contains(self) ? 0.75 : 1.5 }
 }
 
 struct Palette {

@@ -7,7 +7,7 @@ struct MarkdownView: View {
     var isArriving = false
 
     var body: some View {
-        BlocksView(blocks: Markdown.blocks(markdown))
+        BlocksView(blocks: isArriving ? Markdown.blocks(markdown) : ReadyText.blocks(markdown))
             .environment(\.isArriving, isArriving)
             .textSelection(.enabled)
     }
@@ -32,16 +32,18 @@ private struct BlockView: View {
     var block: MarkdownBlock
     @Environment(\.isArriving) private var isArriving
 
+    private func styled(_ text: String) -> AttributedString { isArriving ? InlineText.styled(text) : ReadyText.styled(text) }
+
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            ArrivingText(InlineText.styled(text))
+            ArrivingText(styled(text))
                 .font([Font.title2, .title3, .headline][min(level, 3) - 1].weight(.semibold))
                 .padding(.top, 4)
                 .modifier(WholeText())
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
-            ArrivingText(InlineText.styled(text)).lineSpacing(4.5).modifier(WholeText())
+            ArrivingText(styled(text)).lineSpacing(4.5).modifier(WholeText())
         case .code(let language, let text):
             CodeView(language: language, text: text).entrance(when: isArriving)
         case .math(let tex):
@@ -63,6 +65,32 @@ private struct BlockView: View {
         case .rule:
             Divider()
         }
+    }
+}
+
+/// What has been worked out before, so that it isn't worked out again each time a message comes into view.
+@MainActor
+enum ReadyText {
+    private final class Blocks { let value: [MarkdownBlock]; init(_ value: [MarkdownBlock]) { self.value = value } }
+    private final class Styled { let value: AttributedString; init(_ value: AttributedString) { self.value = value } }
+    // These empty themselves when memory is short.
+    private static let allBlocks = NSCache<NSString, Blocks>()
+    private static let allStyled = NSCache<NSString, Styled>()
+
+    static func blocks(_ markdown: String) -> [MarkdownBlock] {
+        if let ready = allBlocks.object(forKey: markdown as NSString) { return ready.value }
+        let value = Markdown.blocks(markdown)
+        allBlocks.setObject(Blocks(value), forKey: markdown as NSString)
+        return value
+    }
+
+    static func styled(_ markdown: String) -> AttributedString {
+        // Links have the color of the background.
+        let key = "\(ChatStore.shared.settings.backdrop.rawValue) \(markdown)" as NSString
+        if let ready = allStyled.object(forKey: key) { return ready.value }
+        let value = InlineText.styled(markdown)
+        allStyled.setObject(Styled(value), forKey: key)
+        return value
     }
 }
 
@@ -189,7 +217,7 @@ private struct TableView: View {
     private func row(_ cells: [String], isHeader: Bool) -> some View {
         GridRow {
             ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
-                Text(InlineText.styled(cell))
+                Text(ReadyText.styled(cell))
                     .font(isHeader ? .subheadline.weight(.semibold) : .subheadline)
                     .frame(maxWidth: 240, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
