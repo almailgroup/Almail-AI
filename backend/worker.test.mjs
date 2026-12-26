@@ -162,7 +162,7 @@ for (const [name, env] of [["in memory", {}], ["with a database", { DB: d1() }]]
 
 test("tells the site it is ready, without revealing the key", async () => {
   const response = await worker.fetch(new Request("https://worker.test/", { headers: { Origin: SITE } }), { GEMINI_API_KEY: "secret-key" });
-  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true, version: 5, search: "wikipedia" });
+  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true, version: 6, search: "wikipedia" });
 });
 
 test("each person in an office has their own limit, and the office has one too", async () => {
@@ -466,21 +466,22 @@ const page = { title: "Jane Doe", url: "https://example.com/jane", content: "Jan
 
 test("searches the web, gives the model what it found, and says so meanwhile", async () => {
   const { asked, searches } = online({
-    answers: [wants("Jane Doe chemist"), () => sse(says("A chemist.", "STOP"))],
+    answers: [wants("Jane Doe chemist"), () => sse(says("A chemist [1].", "STOP"))],
     tavily: () => Response.json({ results: [page, { title: "Odd", url: "javascript:alert(1)", content: "x" }] }),
   });
   const told = await all(await post({ messages: [{ role: "user", text: "Who is Jane Doe?" }] }, { env: { TAVILY_API_KEY: "tvly" } }));
   assert.ok(told.some((event) => event.state === "searching"));
-  assert.deepEqual(told.slice(-2), [{ type: "text", text: "A chemist." }, { type: "done" }]);
+  assert.deepEqual(told.slice(-2), [{ type: "text", text: `A chemist [${new URL(page.url).hostname}](${page.url}).` }, { type: "done" }]);
   assert.equal(searches.length, 1);
   assert.deepEqual([searches[0].key, searches[0].query, searches[0].topic], ["Bearer tvly", "Jane Doe chemist", "general"]);
   const [question, call, result] = asked[1].contents;
   assert.equal(question.role, "user");
   // Exactly as it came, signature and all.
   assert.deepEqual(call.parts[1], { functionCall: { id: "c1", name: "search_web", args: { query: "Jane Doe chemist" } }, thoughtSignature: "sig" });
-  assert.deepEqual(result.parts[0].functionResponse, {
-    id: "c1", name: "search_web", response: { results: [{ title: page.title, url: page.url, text: page.content }] },
-  });
+  const { id, name, response } = result.parts[0].functionResponse;
+  assert.deepEqual([id, name], ["c1", "search_web"]);
+  assert.deepEqual(response.results, [{ source: 1, site: new URL(page.url).hostname, title: page.title, text: page.content }]);
+  assert.match(response.how_to_cite, /square brackets/);
 });
 
 test("falls back to Wikipedia, in Arabic too, and still answers when nothing is found", async () => {
@@ -500,7 +501,12 @@ test("a model that keeps searching is told to answer", async () => {
     answers: [wants("a"), wants("b"), wants("A "), () => sse(says("Enough", "STOP"))],
     tavily: () => Response.json({ results: [page] }),
   });
-  assert.deepEqual(await events(await post(hello, { env: { TAVILY_API_KEY: "tvly" } })), [{ type: "text", text: "Enough" }, { type: "done" }]);
+  assert.deepEqual(await events(await post(hello, { env: { TAVILY_API_KEY: "tvly" } })), [
+    { type: "text", text: "Enough" },
+    // Nothing was linked, so it says where to read more.
+    { type: "text", text: `\n\nPages about this: [${new URL(page.url).hostname}](${page.url})` },
+    { type: "done" },
+  ]);
   assert.equal(searches.length, 2, "The same search is only paid for once");
   assert.deepEqual(asked.map((body) => body.tool_config.function_calling_config?.mode), [undefined, undefined, undefined, "NONE"]);
   assert.equal(asked[3].contents.length, 7);
@@ -511,4 +517,35 @@ test("answers without searching if Gemini won't take the tool", async () => {
   assert.deepEqual(await events(await post(hello)), [{ type: "text", text: "ok" }, { type: "done" }]);
   assert.equal(asked[1].tools, undefined);
   assert.match(asked[1].system_instruction.parts[0].text, /can't browse the web/);
+});
+
+test("source numbers become links, however the answer is cut up", async () => {
+  const pages = [
+    { title: "A", url: "https://www.bbc.com/a", content: "a" },
+    { title: "B", url: "https://en.wikipedia.org/wiki/B_(letter)", content: "b" },
+  ];
+  const a = "[bbc.com](https://www.bbc.com/a)", b = "[Wikipedia](https://en.wikipedia.org/wiki/B_%28letter%29)";
+  const cases = [
+    ["One[1]. Two [2].", `One ${a}. Two ${b}.`],
+    ["Both [1][2], or [1, 2]\nand again [1, 2]", `Both ${a} ${b}, or\nand again ${a} ${b}`],
+    ["واحد【1】.", `واحد ${a}.`],
+    ["Since [2019], from [0, 1], not [9] [1]", `Since [2019], from [0, 1], not ${a}`],
+    ["Use `list[1]` or\n```\nx[2]\n```\nas shown [1]", `Use \`list[1]\` or\n\`\`\`\nx[2]\n\`\`\`\nas shown ${a}`],
+    ["See [1](https://x.y) and [this](https://x.y)", "See [1](https://x.y) and [this](https://x.y)"],
+    ["Plain", `Plain\n\nPages about this: ${a} · ${b}`],
+  ];
+  for (const [written, wanted] of cases) {
+    for (const size of [1, 2, 3, 5, 100]) {
+      const pieces = written.match(new RegExp(`[^]{1,${size}}`, "g"));
+      online({ answers: [wants("x"), () => sse(...pieces.map((piece) => says(piece)), says("", "STOP"))], tavily: () => Response.json({ results: pages }) });
+      const told = await events(await post(hello, { env: { TAVILY_API_KEY: "tvly" } }));
+      assert.equal(told.filter((event) => event.type === "text").map((event) => event.text).join(""), wanted, `${written} in pieces of ${size}`);
+    }
+  }
+});
+
+test("news means the last month, even when the model writes it as words", async () => {
+  const { searches } = online({ answers: [wants("Kuwait", { news: "true" }), () => sse(says("ok", "STOP"))], tavily: () => Response.json({ results: [] }), wikipedia: () => Response.json({}) });
+  await events(await post(hello, { env: { TAVILY_API_KEY: "tvly" } }));
+  assert.deepEqual([searches[0].topic, searches[0].time_range], ["news", "month"]);
 });
