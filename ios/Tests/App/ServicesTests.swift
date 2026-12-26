@@ -185,6 +185,21 @@ struct BackdropTests {
         }
     }
 
+    /// Red roses must come out red, not blue.
+    @Test func picturesKeepTheirColors() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let url = try #require(Backdrop.rose.picture(isLight: false))
+        let rose = try #require(Picture.read(url, isLight: false, side: 640, on: device)).texture
+        var dot = [UInt8](repeating: 0, count: 4)
+        var (red, blue) = (0, 0)
+        for step in 1..<20 {
+            rose.getBytes(&dot, bytesPerRow: 4, from: MTLRegionMake2D(rose.width * step / 20, rose.height * 3 / 5, 1, 1), mipmapLevel: 0)
+            blue += Int(dot[0])
+            red += Int(dot[2])
+        }
+        #expect(red > 19 * 45 && red > blue * 2, "red \(red), blue \(blue)")
+    }
+
     /// Whatever color is picked, words must stay easy to read.
     @Test(arguments: [0x01796F, 0xFFFFFF, 0x000000, 0xFFFF00, 0x00FF00, 0x0000FF] as [UInt32]) func anyTintWorks(_ hex: UInt32) {
         let tint = Tint(rawValue: hex)
