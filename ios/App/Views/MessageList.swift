@@ -97,13 +97,13 @@ struct MessageList: View {
             .coordinateSpace(.named(Self.page))
             Color.clear.frame(height: 1).id(Self.end)
         }
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        // A chat opens at its end. That lasts until it's scrolled, so a new question has to switch it off.
+        .defaultScrollAnchor(pinned == nil ? .bottom : .top, for: .initialOffset)
         // A chat that fits on the screen starts at the top, and has nothing to follow.
         .defaultScrollAnchor(isFollowing && isTall ? .bottom : .top, for: .sizeChanges)
         // Words fade out before they reach the title, so the two never overlap.
         .scrollEdgeEffectHidden(true, for: .top)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
-        // What a scroll view says about its insets can't be trusted while the keyboard moves.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { old, new in
             Trace.log("room \(old) -> \(new) held \(isHeld) settling \(isSettling)")
             room = new.height
@@ -129,12 +129,15 @@ struct MessageList: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .simultaneousGesture(TapGesture().onEnded { UIApplication.shared.hideKeyboard() })
-        .modifier(MinimizingToolbar())
+        .modifier(MinimizingToolbar(isOn: !isHeld))
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { place.top = $1 }
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
             Trace.log("fit h \(new.height) room \(new.room) nearEnd \(new.isNearEnd) layoutRoom \(room) held \(isHeld) following \(isFollowing) live \(liveID != nil) top \(place.top)")
             if isTall != new.isTall { isTall = new.isTall }
             if isNearEnd != new.isNearEnd { withAnimation(.snappy) { isNearEnd = new.isNearEnd } }
+            if isHeld, !isSettling, let pinned, let top = place.turns[pinned], abs(top - place.top) > 2 {
+                bring(pinned, reader)
+            }
             if new.isNearEnd || !new.isTall {
                 // While a reply is written, it takes a finger to start following.
                 if liveID == nil, !isHeld { follow(true) }
@@ -285,17 +288,20 @@ private struct Fit: Equatable {
 
     init(_ geometry: ScrollGeometry) {
         height = geometry.contentSize.height
-        room = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
-        isNearEnd = geometry.visibleRect.maxY >= geometry.contentSize.height + geometry.contentInsets.bottom - 60
+        // The insets have already been taken off.
+        room = geometry.containerSize.height
+        isNearEnd = geometry.contentOffset.y + geometry.contentInsets.top + room >= height - 60
     }
 }
 
-/// On iOS 27 the bar at the top makes room while you read.
+/// On iOS 27 the bar at the top makes room while you read. It stays when the page moves by itself.
 private struct MinimizingToolbar: ViewModifier {
+    var isOn: Bool
+
     func body(content: Content) -> some View {
         #if compiler(>=6.4)
         if #available(iOS 27, *) {
-            content.toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)
+            content.toolbarMinimizationBehavior(isOn ? .onScrollDown : .never, for: .navigationBar)
         } else {
             content
         }
