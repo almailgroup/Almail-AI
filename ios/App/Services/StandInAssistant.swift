@@ -36,7 +36,7 @@ struct StandInAssistant: Assistant {
         }
     }
 
-    fileprivate static func answer(to question: String) -> String {
+    private static func answer(to question: String) -> String {
         if question == ReplyRequest.carryOn { return "and this is the rest of it." }
         if question.contains("slowly") { return String(repeating: "One word at a time. ", count: 40) }
         if question.contains("cut") { return "This is the first half," }
@@ -80,29 +80,6 @@ struct StandInAssistant: Assistant {
 
             That's it. Enjoy your [coffee](https://example.com)!
             """
-    }
-}
-
-extension ChatStore {
-    /// A long chat, and many short ones, to scroll through.
-    func addSamples(turns: Int) {
-        var long = Chat(title: "A long chat")
-        for turn in 1...turns {
-            let question = Message(parentID: long.messages.last?.id, role: .user, text: "Question \(turn): how do I make coffee?")
-            long.add(question)
-            let answer = StandInAssistant.answer(to: "coffee")
-            long.add(Message(parentID: question.id, role: .assistant, text: turn.isMultiple(of: 2) ? "\(turn). " + String(repeating: "Coffee is a **drink** made from roasted beans. ", count: turn % 7 * 4 + 2) : answer))
-        }
-        var chats = [long]
-        for index in 1...40 {
-            var chat = Chat(title: "Chat number \(index)")
-            let question = Message(role: .user, text: "Coffee")
-            chat.add(question)
-            chat.add(Message(parentID: question.id, role: .assistant, text: StandInAssistant.answer(to: "coffee")))
-            chat.updatedAt = .now.addingTimeInterval(-Double(index) * 9000)
-            chats.append(chat)
-        }
-        load(samples: chats)
     }
 }
 #endif

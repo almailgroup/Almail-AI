@@ -165,20 +165,6 @@ final class AppTests: XCTestCase {
         see("Version 1 of 2")
     }
 
-    /// Goes up and down a long chat, with parts left out.
-    private func scroll(without parts: [String], isMoving: Bool = true) {
-        for part in parts {
-            launch(isMoving: isMoving, more: ["-longChat", "30", "-scrollTrace", "YES", "-without", part])
-            Thread.sleep(forTimeInterval: 5)
-            let window = app.windows.firstMatch
-            for _ in 1...5 { window.swipeDown(velocity: .fast) }
-            for _ in 1...5 { window.swipeUp(velocity: .fast) }
-        }
-    }
-
-    func testScrollingA() { scroll(without: ["none", "lazy", "edge", "none"]) }
-    func testScrollingB() { scroll(without: ["lazy", "composer", "selection,geometry,edge,bar,menu,tap,composer"]); scroll(without: ["none"], isMoving: false) }
-
     func testListOfChats() {
         launch()
         send("Plan a weekend trip to Failaka island")

@@ -9,7 +9,7 @@ struct MarkdownView: View {
     var body: some View {
         BlocksView(blocks: isArriving ? Markdown.blocks(markdown) : ReadyText.blocks(markdown))
             .environment(\.isArriving, isArriving)
-            .unless("selection") { $0.textSelection(.enabled) }
+            .textSelection(.enabled)
     }
 }
 
@@ -76,6 +76,19 @@ enum ReadyText {
     // These empty themselves when memory is short.
     private static let allBlocks = NSCache<NSString, Blocks>()
     private static let allStyled = NSCache<NSString, Styled>()
+
+    /// Works out a reply ahead of time, so that it's ready when it comes into view.
+    static func prepare(_ markdown: String) { prepare(blocks(markdown)) }
+
+    private static func prepare(_ blocks: [MarkdownBlock]) {
+        for block in blocks {
+            switch block {
+            case .heading(_, let text), .paragraph(let text): _ = styled(text)
+            case .quote(let blocks): prepare(blocks)
+            default: break
+            }
+        }
+    }
 
     static func blocks(_ markdown: String) -> [MarkdownBlock] {
         if let ready = allBlocks.object(forKey: markdown as NSString) { return ready.value }

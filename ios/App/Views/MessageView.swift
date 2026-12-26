@@ -51,7 +51,7 @@ struct MessageView: View, Equatable {
                     .background(Color.bubble, in: .rect(cornerRadius: 22))
                     .snow(on: 22, depth: 9, seed: message.id.unicodeScalars.reduce(0) { $0 + Int($1.value) }, isNew: isNew)
                     .contentShape(.contextMenuPreview, .rect(cornerRadius: 22))
-                    .unless("menu") { $0.contextMenu { questionMenu } }
+                    .contextMenu { questionMenu }
                     .accessibilityActions { questionMenu }
             }
             HStack(spacing: 4) {

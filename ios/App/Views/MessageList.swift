@@ -71,9 +71,7 @@ struct MessageList: View {
 
     private func conversation(_ reader: ScrollViewProxy) -> some View {
         ScrollView {
-            Group {
-                if !Without.has("lazy") { LazyVStack(spacing: 16) { rows } } else { VStack(spacing: 16) { rows } }
-            }
+            LazyVStack(spacing: 16) { rows }
             .padding(.horizontal, 18)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
@@ -85,8 +83,7 @@ struct MessageList: View {
         // A chat that fits on the screen starts at the top, and has nothing to follow.
         .defaultScrollAnchor(isFollowing && isTall ? .bottom : .top, for: .sizeChanges)
         // Words fade out below the buttons. A mask of our own would redraw the whole page at every step.
-        .unless("edge") { $0.scrollEdgeEffectStyle(.soft, for: .top) }
-        .scrollEdgeEffectHidden(Without.has("edge"), for: .all)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { old, new in
             room = new.height
             // Turned on its side, everything is measured anew.
@@ -101,9 +98,8 @@ struct MessageList: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .unless("tap") { $0.simultaneousGesture(TapGesture().onEnded { UIApplication.shared.hideKeyboard() }) }
-        .unless("bar") { $0.modifier(MinimizingToolbar(isOn: !isHeld)) }
-        .unless("geometry") { $0
+        .simultaneousGesture(TapGesture().onEnded { UIApplication.shared.hideKeyboard() })
+        .modifier(MinimizingToolbar(isOn: !isHeld))
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { place.top = $1 }
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
             if isTall != new.isTall { isTall = new.isTall }
@@ -121,7 +117,6 @@ struct MessageList: View {
             } else if isFollowing {
                 reader.scrollTo(Self.end, anchor: .bottom)
             }
-        }
         }
         .onScrollPhaseChange { old, new in
             place.isMoving = new == .interacting || new == .decelerating
@@ -145,6 +140,7 @@ struct MessageList: View {
             if liveID == nil, isNearEnd, !isHeld { follow(true) }
         }
         .task(id: store.target) { await showTarget(reader) }
+        .task(id: chat.id) { await prepare() }
     }
 
     private var rows: some View {
@@ -173,6 +169,16 @@ struct MessageList: View {
                 }
             }
             .id(turn.id)
+        }
+    }
+
+    /// Gets the replies ready from the newest to the oldest, a little at a time and never while the page moves.
+    private func prepare() async {
+        for message in chat.path.reversed() where message.role == .assistant && message.id != liveID {
+            repeat {
+                do { try await Task.sleep(for: .milliseconds(place.isMoving ? 200 : 15)) } catch { return }
+            } while place.isMoving
+            ReadyText.prepare(message.text)
         }
     }
 
