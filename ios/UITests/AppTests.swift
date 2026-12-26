@@ -298,46 +298,11 @@ final class AppTests: XCTestCase {
             XCTAssertTrue(close.waitForExistence(timeout: 20), "The page didn't open in the app")
             Thread.sleep(forTimeInterval: 3)
             snap("26 Link in the app")
-            print("BROWSER BUTTONS", app.buttons.allElementsBoundByIndex.map(\.label))
+            XCTAssertTrue(app.buttons["Open in Safari"].exists, "There's no way to the browser")
             XCTAssertEqual(app.state, .runningForeground)
             close.tap()
-            XCTAssertTrue(message.waitForExistence(timeout: 10))
+            XCTAssertTrue(message.waitForExistence(timeout: 10), "The page didn't close")
             XCTAssertTrue(line.isHittable, "The chat didn't come back")
-        }
-    }
-
-    func testClosing() {
-        for sheet in ["NO", "YES"] {
-            for first in ["close", "safari"] {
-                launch(more: ["-links", "app", "-pageAsSheet", sheet])
-                send("How do I make coffee?")
-                waitUntilFinished()
-                scrollToEnd()
-                app.links["coffee"].tap()
-                let close = app.buttons["Close"]
-                print("PROBE", sheet, first, "opened", close.waitForExistence(timeout: 20))
-                Thread.sleep(forTimeInterval: 5)
-                snap("Probe \(sheet) \(first)")
-                if first == "safari" {
-                    app.buttons["Open in Safari"].tap()
-                    print("PROBE", sheet, "Safari opened", XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 12))
-                    continue
-                }
-                let ways: [(String, () -> Void)] = [
-                    ("tap", { close.tap() }),
-                    ("tap again", { close.tap() }),
-                    ("place", { self.app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: close.frame.midX, dy: close.frame.midY)).tap() }),
-                    ("press", { close.press(forDuration: 0.25) }),
-                    ("edge", { let w = self.app.windows.firstMatch; w.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))) }),
-                    ("down", { let w = self.app.windows.firstMatch; w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))) }),
-                ]
-                for (name, act) in ways {
-                    act()
-                    let gone = close.waitForNonExistence(timeout: 4)
-                    print("PROBE", sheet, name, "closed", gone, "chat", message.exists)
-                    if gone { break }
-                }
-            }
         }
     }
 

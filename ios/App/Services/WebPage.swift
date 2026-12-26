@@ -32,9 +32,8 @@ enum WebPage {
         case .light: .light
         case .dark: .dark
         }
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "pageAsSheet") { viewer.modalPresentationStyle = .pageSheet }
-        #endif
+        // A card over the chat, which can be swiped away too.
+        viewer.modalPresentationStyle = .pageSheet
         top.present(viewer, animated: true)
         return true
     }
