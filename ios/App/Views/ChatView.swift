@@ -16,7 +16,7 @@ struct ChatView: View {
                 EmptyChatView().transition(.opacity)
             }
         }
-        .safeAreaBar(edge: .bottom) { Composer() }
+        .unless("composer") { $0.safeAreaBar(edge: .bottom) { Composer() } }
         .background { BackdropView(mood: isEmpty ? .home : store.liveReply == nil ? .reading : .replying) }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }

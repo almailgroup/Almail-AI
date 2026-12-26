@@ -1,5 +1,18 @@
 #if DEBUG
-import UIKit
+import SwiftUI
+
+/// Temporary: leaves parts out, to find what makes scrolling slow.
+enum Without {
+    static let parts = Set((UserDefaults.standard.string(forKey: "without") ?? "").split(separator: ",").map(String.init))
+    static func has(_ part: String) -> Bool { parts.contains(part) }
+}
+
+extension View {
+    @ViewBuilder
+    func unless<Changed: View>(_ part: String, _ change: (Self) -> Changed) -> some View {
+        if Without.has(part) { self } else { change(self) }
+    }
+}
 
 /// Temporary: measures how smoothly pages scroll.
 @MainActor
@@ -9,6 +22,7 @@ final class ScrollTrace: NSObject {
     static func start() {
         guard UserDefaults.standard.bool(forKey: "scrollTrace"), shared == nil else { return }
         shared = ScrollTrace()
+        log("without \(Without.parts.sorted())\n")
     }
 
     private var views: [UIScrollView] = []

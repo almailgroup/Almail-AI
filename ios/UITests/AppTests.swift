@@ -165,26 +165,18 @@ final class AppTests: XCTestCase {
         see("Version 1 of 2")
     }
 
-    /// Goes up and down a long chat and the list of chats.
-    func testScrolling() {
-        for backdrop in ["aurora", "christmas"] {
-            launch(isMoving: true, backdrop: backdrop, more: ["-longChat", "30", "-scrollTrace", "YES"])
-            see("Question 30: how do I make coffee?")
-            let page = app.scrollViews.firstMatch
-            Thread.sleep(forTimeInterval: 2)
-            for _ in 1...9 { page.swipeDown(velocity: .fast) }
-            for _ in 1...3 { page.swipeUp(velocity: .slow) }
-            for _ in 1...9 { page.swipeUp(velocity: .fast) }
-            snap("30 Long chat, \(backdrop)")
-            guard backdrop == "aurora" else { continue }
-            page.swipeDown(velocity: .slow)
-            openSidebar()
-            app.buttons["See all"].tap()
-            Thread.sleep(forTimeInterval: 1)
-            for _ in 1...4 { app.swipeUp(velocity: .fast) }
-            for _ in 1...4 { app.swipeDown(velocity: .fast) }
+    /// Goes up and down a long chat, with parts left out.
+    private func scroll(without parts: [String], isMoving: Bool = true) {
+        for part in parts {
+            launch(isMoving: isMoving, more: ["-longChat", "30", "-scrollTrace", "YES", "-without", part])
+            Thread.sleep(forTimeInterval: 5)
+            let window = app.windows.firstMatch
+            for _ in 1...4 { window.swipeDown(velocity: .fast) }
         }
     }
+
+    func testScrollingA() { scroll(without: ["none", "selection", "geometry", "edge", "bar"]) }
+    func testScrollingB() { scroll(without: ["menu", "tap", "composer", "selection,geometry,edge,bar,menu,tap,composer"]); scroll(without: ["none"], isMoving: false) }
 
     func testListOfChats() {
         launch()

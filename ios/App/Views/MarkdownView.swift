@@ -9,7 +9,7 @@ struct MarkdownView: View {
     var body: some View {
         BlocksView(blocks: isArriving ? Markdown.blocks(markdown) : ReadyText.blocks(markdown))
             .environment(\.isArriving, isArriving)
-            .textSelection(.enabled)
+            .unless("selection") { $0.textSelection(.enabled) }
     }
 }
 

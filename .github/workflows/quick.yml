@@ -43,9 +43,9 @@ jobs:
           # Looks at what the app is busy with while the page moves.
           (
             until [ -f /tmp/almail-scroll.txt ] && grep -q moved /tmp/almail-scroll.txt; do sleep 0.5; done
-            for i in 1 2; do sample "$(pgrep -x AlmailAI | head -1)" 6 1 -mayDie -file /tmp/almail-sample-$i.txt > /dev/null 2>&1; sleep 4; done
+            for i in 1 2 3; do sudo sample "$(pgrep -x AlmailAI | head -1)" 6 1 -mayDie -file /tmp/almail-sample-$i.txt > /tmp/almail-sampling-$i.txt 2>&1; sudo chmod a+r /tmp/almail-*; sleep 2; done
           ) &
-          for t in testScrolling; do
+          for t in testScrollingA testScrollingB; do
             ./test.sh $t UITests/AppTests/$t || failed=1
           done
           exit ${failed:-0}

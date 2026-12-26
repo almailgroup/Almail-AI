@@ -94,7 +94,8 @@ struct MessageList: View {
         // A chat that fits on the screen starts at the top, and has nothing to follow.
         .defaultScrollAnchor(isFollowing && isTall ? .bottom : .top, for: .sizeChanges)
         // Words fade out below the buttons. A mask of our own would redraw the whole page at every step.
-        .scrollEdgeEffectStyle(.soft, for: .top)
+        .unless("edge") { $0.scrollEdgeEffectStyle(.soft, for: .top) }
+        .scrollEdgeEffectHidden(Without.has("edge"), for: .all)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { old, new in
             room = new.height
             // Turned on its side, everything is measured anew.
@@ -109,8 +110,9 @@ struct MessageList: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .simultaneousGesture(TapGesture().onEnded { UIApplication.shared.hideKeyboard() })
-        .modifier(MinimizingToolbar(isOn: !isHeld))
+        .unless("tap") { $0.simultaneousGesture(TapGesture().onEnded { UIApplication.shared.hideKeyboard() }) }
+        .unless("bar") { $0.modifier(MinimizingToolbar(isOn: !isHeld)) }
+        .unless("geometry") { $0
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { place.top = $1 }
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
             if isTall != new.isTall { isTall = new.isTall }
@@ -128,6 +130,7 @@ struct MessageList: View {
             } else if isFollowing {
                 reader.scrollTo(Self.end, anchor: .bottom)
             }
+        }
         }
         .onScrollPhaseChange { old, new in
             place.isMoving = new == .interacting || new == .decelerating
