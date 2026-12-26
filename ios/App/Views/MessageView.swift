@@ -153,7 +153,7 @@ private struct ReplyCard: ViewModifier {
     @Environment(AppSettings.self) private var settings
 
     func body(content: Content) -> some View {
-        if let card = settings.backdrop.palette.card {
+        if let card = settings.palette.card {
             content
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)

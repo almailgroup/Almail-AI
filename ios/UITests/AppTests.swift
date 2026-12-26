@@ -301,6 +301,16 @@ final class AppTests: XCTestCase {
         XCTAssertTrue(christmas.isSelected, "Christmas wasn't chosen")
         XCTAssertFalse(app.buttons["Aurora"].isSelected)
         snap("19d Christmas chosen")
+        // Aurora comes in any color.
+        app.buttons["Aurora"].tap()
+        XCTAssertTrue(app.buttons["Purple"].waitForExistence(timeout: 10), "There are no colors to choose from")
+        app.buttons["Purple"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        snap("19e Aurora, purple")
+        use.tap()
+        XCTAssertTrue(use.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Aurora"].isSelected, "Aurora wasn't chosen")
+        snap("19e Aurora chosen")
         app.swipeUp()
         XCTAssertTrue(app.switches["Moving background"].waitForExistence(timeout: 5))
     }

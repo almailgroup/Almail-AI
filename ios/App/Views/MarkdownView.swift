@@ -99,7 +99,7 @@ enum ReadyText {
 
     static func styled(_ markdown: String) -> AttributedString {
         // Links have the color of the background.
-        let key = "\(ChatStore.shared.settings.backdrop.rawValue) \(markdown)" as NSString
+        let key = "\(ChatStore.shared.settings.backdrop.rawValue) \(ChatStore.shared.settings.tint.rawValue) \(markdown)" as NSString
         if let ready = allStyled.object(forKey: key) { return ready.value }
         let value = InlineText.styled(markdown)
         allStyled.setObject(Styled(value), forKey: key)

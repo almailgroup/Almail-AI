@@ -1,3 +1,4 @@
+import ImageIO
 import MetalKit
 import SwiftUI
 
@@ -37,7 +38,7 @@ struct BackdropView: View {
         }
         return SceneLook(
             backdrop: backdrop, strength: backdrop.strength(mood), speed: settings.movingBackground ? speed * (reduceMotion ? 0.5 : 1) : 0,
-            isLight: colorScheme == .light, framesPerSecond: isLowPower ? 15 : 30)
+            isLight: colorScheme == .light, tint: settings.tint, framesPerSecond: isLowPower ? 15 : 30)
     }
 }
 
@@ -48,6 +49,9 @@ struct BackdropPreview: View {
     var mood = Backdrop.Mood.home
     /// Whether it shows a whole screen in a small space.
     var isMiniature = true
+    /// Aurora's color, if it isn't the one in use.
+    var tint: Tint?
+    @Environment(AppSettings.self) private var settings
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -59,7 +63,7 @@ struct BackdropPreview: View {
             if backdrop != .plain, isMiniature || !reduceTransparency {
                 SceneCanvas(look: SceneLook(
                     backdrop: backdrop, strength: backdrop.strength(mood), speed: isMoving ? (reduceMotion ? 0.5 : 1) : 0,
-                    isLight: colorScheme == .light, framesPerSecond: 30, isMiniature: isMiniature))
+                    isLight: colorScheme == .light, tint: tint ?? settings.tint, framesPerSecond: 30, isMiniature: isMiniature))
             }
         }
         .accessibilityHidden(true)
@@ -72,6 +76,7 @@ private struct SceneLook: Equatable {
     /// Zero holds it still.
     var speed: Float
     var isLight: Bool
+    var tint: Tint
     var framesPerSecond: Float
     /// Shows a whole screen in a small space.
     var isMiniature = false
@@ -86,16 +91,23 @@ private struct SceneCanvas: UIViewRepresentable {
 
 private final class SceneView: UIView {
     var look: SceneLook {
-        didSet { if look != oldValue { refresh() } }
+        didSet {
+            guard look != oldValue else { return }
+            if look.isLight != oldValue.isLight { loadPicture() }
+            refresh()
+        }
     }
 
     /// Takes a moment to get ready the first time.
     private var painter: ScenePainter?
+    /// The picture behind the scene, if it has one.
+    private var picture: Picture?
     private var link: CADisplayLink?
     /// Starts somewhere new each time. Held still, it's always the same picture.
     private var time = Float.random(in: 40...400)
     private var strength: Float
     private var speed: Float
+    private var tint: SIMD3<Float>
     private var last: CFTimeInterval = 0
     private var isDrawing = false
     /// Whether something changed while a picture was being drawn.
@@ -107,6 +119,7 @@ private final class SceneView: UIView {
         self.look = look
         strength = 0
         speed = look.speed
+        tint = look.tint.glow
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         isOpaque = false
@@ -121,8 +134,20 @@ private final class SceneView: UIView {
         self.painter = painter
         layer.device = painter.device
         layer.pixelFormat = .bgra8Unorm
-        layer.isOpaque = true
+        loadPicture()
         refresh()
+    }
+
+    /// The one that's showing stays until the next one is ready.
+    private func loadPicture() {
+        guard let painter, look.backdrop.isPicture else { return }
+        let (backdrop, isLight, isSmall) = (look.backdrop, look.isLight, look.isMiniature)
+        Task { [weak self] in
+            let picture = await Picture.load(backdrop, isLight: isLight, isSmall: isSmall, on: painter.device)
+            guard let self, look.isLight == isLight else { return }
+            self.picture = picture
+            draw()
+        }
     }
 
     @available(*, unavailable)
@@ -146,7 +171,7 @@ private final class SceneView: UIView {
         link = nil
         guard window != nil else { return }
         if look.speed == 0 {
-            (time, strength, speed) = (56, look.strength, 0)
+            (time, strength, speed, tint) = (56, look.strength, 0, look.tint.glow)
             draw()
         } else {
             last = 0
@@ -164,12 +189,13 @@ private final class SceneView: UIView {
         let ease = min(1, passed * 1.8)
         speed += (look.speed - speed) * ease
         strength += (look.strength - strength) * ease
+        tint += (look.tint.glow - tint) * ease
         time += passed * speed
         draw()
     }
 
     private func draw() {
-        guard let painter, window != nil, bounds.width > 0, let layer = layer as? CAMetalLayer else { return }
+        guard let painter, window != nil, bounds.width > 0, let layer = layer as? CAMetalLayer, picture != nil || !look.backdrop.isPicture else { return }
         // How wide the picture is, in points.
         let width = look.isMiniature ? 390 : bounds.width
         // If the chip is still busy with the last picture, this one waits, so they never pile up.
@@ -179,12 +205,52 @@ private final class SceneView: UIView {
         }
         isDrawing = true
         isBehind = false
-        painter.draw(in: .init(layer: layer), width: Float(width), time: time, strength: strength, light: look.isLight ? 1 : 0) { [weak self] in
+        layer.isOpaque = true
+        let light: Float = (picture?.isLight ?? look.isLight) ? 1 : 0
+        painter.draw(in: .init(layer: layer), picture: picture, width: Float(width), time: time, strength: strength, light: light, tint: tint) { [weak self] in
             guard let self else { return }
             isDrawing = false
             // One that moves will be drawn again soon anyway.
             if isBehind, link == nil { draw() }
         }
+    }
+}
+
+/// A rendered picture, ready for the graphics chip. A graphics texture may be used from any thread.
+final class Picture: @unchecked Sendable {
+    let texture: any MTLTexture
+    let isLight: Bool
+
+    private init(texture: any MTLTexture, isLight: Bool) {
+        self.texture = texture
+        self.isLight = isLight
+    }
+
+    /// The last few, so going back to one is quick.
+    @MainActor private static let recent: NSCache<NSString, Picture> = {
+        let cache = NSCache<NSString, Picture>()
+        cache.countLimit = 12
+        cache.totalCostLimit = 60_000_000
+        return cache
+    }()
+
+    /// A small one is enough for a tile, and takes a tenth of the memory.
+    @MainActor static func load(_ backdrop: Backdrop, isLight: Bool, isSmall: Bool, on device: any MTLDevice) async -> Picture? {
+        let key = "\(backdrop.rawValue) \(isLight) \(isSmall)" as NSString
+        if let picture = recent.object(forKey: key) { return picture }
+        guard let url = backdrop.picture(isLight: isLight) else { return nil }
+        let picture = await Task.detached(priority: .userInitiated) { read(url, isLight: isLight, side: isSmall ? 640 : 2048, on: device) }.value
+        if let picture { recent.setObject(picture, forKey: key, cost: isSmall ? 1_600_000 : 17_000_000) }
+        return picture
+    }
+
+    nonisolated static func read(_ url: URL, isLight: Bool, side: Int, on device: any MTLDevice) -> Picture? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side, kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let texture = try? MTKTextureLoader(device: device).newTexture(cgImage: image, options: [.SRGB: false, .generateMipmaps: true]) else { return nil }
+        return Picture(texture: texture, isLight: isLight)
     }
 }
 
@@ -224,6 +290,7 @@ final class ScenePainter: @unchecked Sendable {
         var strength: Float
         var light: Float
         var scale: Float
+        var tint: SIMD4<Float>
     }
 
     private init?(_ backdrop: Backdrop) {
@@ -243,14 +310,17 @@ final class ScenePainter: @unchecked Sendable {
     /// A layer that may be drawn in from any thread, which Metal allows.
     fileprivate struct Canvas: @unchecked Sendable { let layer: CAMetalLayer }
 
-    fileprivate func draw(in canvas: Canvas, width: Float, time: Float, strength: Float, light: Float, then: @escaping @MainActor @Sendable () -> Void) {
+    fileprivate func draw(
+        in canvas: Canvas, picture: Picture?, width: Float, time: Float, strength: Float, light: Float, tint: SIMD3<Float>,
+        then: @escaping @MainActor @Sendable () -> Void
+    ) {
         line.async { [self] in
-            autoreleasepool { paint(canvas.layer, width: width, time: time, strength: strength, light: light) }
+            autoreleasepool { paint(canvas.layer, picture: picture, width: width, time: time, strength: strength, light: light, tint: tint) }
             DispatchQueue.main.async { then() }
         }
     }
 
-    private func paint(_ layer: CAMetalLayer, width: Float, time: Float, strength: Float, light: Float) {
+    private func paint(_ layer: CAMetalLayer, picture: Picture?, width: Float, time: Float, strength: Float, light: Float, tint: SIMD3<Float>) {
         guard let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
@@ -259,9 +329,10 @@ final class ScenePainter: @unchecked Sendable {
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         let scale = width / Float(drawable.texture.width)
         let size = SIMD2(Float(drawable.texture.width), Float(drawable.texture.height)) * scale
-        var inputs = Inputs(size: size, time: time, strength: strength, light: light, scale: scale)
+        var inputs = Inputs(size: size, time: time, strength: strength, light: light, scale: scale, tint: SIMD4(tint, 1))
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&inputs, length: MemoryLayout<Inputs>.stride, index: 0)
+        if let picture { encoder.setFragmentTexture(picture.texture, index: 0) }
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         commands.present(drawable)

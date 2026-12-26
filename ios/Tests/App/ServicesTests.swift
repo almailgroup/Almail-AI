@@ -150,6 +150,9 @@ struct HapticTests {
         #expect(settings.haptics == .off)
         settings.haptics = .soft
         settings.backdrop = .christmas
+        #expect(AppSettings(defaults: defaults).tint == .pine)
+        settings.tint = Tint(rawValue: 0x5B45C9)
+        #expect(AppSettings(defaults: defaults).tint.rawValue == 0x5B45C9)
         #expect(AppSettings(defaults: defaults).haptics == .soft)
         #expect(AppSettings(defaults: defaults).backdrop == .christmas)
     }
@@ -159,7 +162,22 @@ struct HapticTests {
 struct BackdropTests {
     /// They're built on the device, so a mistake in one would only show as a missing picture.
     @Test(arguments: Backdrop.allCases) func canBeDrawn(_ backdrop: Backdrop) {
-        #expect((ScenePainter.painter(for: backdrop) != nil) == (backdrop != .plain))
+        let painter = ScenePainter.painter(for: backdrop)
+        #expect((painter != nil) == (backdrop != .plain))
+        guard let painter, backdrop.isPicture else { return }
+        for isLight in [false, true] {
+            let picture = backdrop.picture(isLight: isLight).flatMap { Picture.read($0, isLight: isLight, side: 640, on: painter.device) }
+            #expect(picture?.texture.height == 640, "No picture for \(backdrop)")
+        }
+    }
+
+    /// Whatever color is picked, words must stay easy to read.
+    @Test(arguments: [0x01796F, 0xFFFFFF, 0x000000, 0xFFFF00, 0x00FF00, 0x0000FF] as [UInt32]) func anyTintWorks(_ hex: UInt32) {
+        let tint = Tint(rawValue: hex)
+        let glow = tint.glow
+        #expect(glow.max() <= 1 && 0.2126 * pow(glow.x, 2.2) + 0.7152 * pow(glow.y, 2.2) + 0.0722 * pow(glow.z, 2.2) < 0.2)
+        if tint == .pine { #expect(glow == tint.parts) }
+        _ = tint.palette
     }
 }
 

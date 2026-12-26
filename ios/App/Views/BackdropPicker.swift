@@ -16,7 +16,7 @@ struct BackdropPicker: View {
                 }
             }
         }
-        .fullScreenCover(item: $previewed) { ThemePreview(first: $0, isDark: colorScheme == .dark) }
+        .fullScreenCover(item: $previewed) { ThemePreview(first: $0, tint: settings.tint, isDark: colorScheme == .dark) }
     }
 }
 
@@ -27,10 +27,11 @@ private struct BackdropTile: View {
     /// They're drawn one after another, so opening the page stays smooth.
     var order: Int
     var open: () -> Void
+    @Environment(AppSettings.self) private var settings
     @State private var isReady = false
 
     var body: some View {
-        let palette = backdrop.palette
+        let palette = backdrop.palette(tint: settings.tint)
         Button(action: open) {
             VStack(spacing: 8) {
                 ZStack {
@@ -78,14 +79,18 @@ private struct ThemePreview: View {
     @Environment(\.dismiss) private var dismiss
     @State private var shown: Backdrop?
     @State private var scene = Sample.home
+    /// The color to try on Aurora.
+    @State private var tint: Tint
     @State private var isDark: Bool
 
-    init(first: Backdrop, isDark: Bool) {
+    init(first: Backdrop, tint: Tint, isDark: Bool) {
         _shown = State(initialValue: first)
+        _tint = State(initialValue: tint)
         _isDark = State(initialValue: isDark)
     }
 
     private var backdrop: Backdrop { shown ?? settings.backdrop }
+    private var palette: Palette { backdrop.palette(tint: tint) }
 
     var body: some View {
         ZStack {
@@ -121,7 +126,7 @@ private struct ThemePreview: View {
                 ForEach(Backdrop.allCases) { page in
                     BackdropPreview(
                         backdrop: page, isMoving: settings.movingBackground && page == backdrop,
-                        mood: scene == .home ? .home : .reading, isMiniature: false)
+                        mood: scene == .home ? .home : .reading, isMiniature: false, tint: tint)
                         .containerRelativeFrame([.horizontal, .vertical])
                         .clipped()
                 }
@@ -184,12 +189,12 @@ private struct ThemePreview: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
                 .foregroundStyle(.white)
-                .background(backdrop.palette.bubble, in: .rect(cornerRadius: 22))
+                .background(palette.bubble, in: .rect(cornerRadius: 22))
                 .snow(on: 22, depth: 9, seed: 5, in: backdrop)
                 .padding(.leading, 44)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             let reply = Text("**Shakshuka** is a good choice. Simmer the tomatoes, crack in the eggs, then cover for five minutes.").lineSpacing(3)
-            if let card = backdrop.palette.card {
+            if let card = palette.card {
                 reply
                     .padding(.horizontal, 16)
                     .padding(.vertical, 14)
@@ -217,8 +222,14 @@ private struct ThemePreview: View {
     }
 
     private var footer: some View {
-        let isInUse = backdrop == settings.backdrop
+        let isInUse = backdrop == settings.backdrop && (backdrop != .aurora || tint == settings.tint)
         return VStack(spacing: 12) {
+            if backdrop == .aurora {
+                TintPicker(tint: $tint)
+                    .padding(.vertical, 9)
+                    .glassEffect(.regular, in: .capsule)
+                    .transition(.opacity.combined(with: .offset(y: 10)))
+            }
             HStack(spacing: 7) {
                 ForEach(Backdrop.allCases) { page in
                     Capsule().fill(Color.ink.opacity(page == backdrop ? 0.9 : 0.3)).frame(width: page == backdrop ? 18 : 6, height: 6)
@@ -230,16 +241,61 @@ private struct ThemePreview: View {
                 Text(isInUse ? "In use" : "Use this theme").font(.headline).frame(maxWidth: .infinity, minHeight: 38)
             }
             .buttonStyle(.glassProminent)
-            .tint(backdrop.palette.brand)
+            .tint(palette.brand)
             .disabled(isInUse)
             .frame(maxWidth: 420)
         }
+        .animation(.smooth(duration: 0.3), value: backdrop)
     }
 
     private func use() {
         let chosen = backdrop
-        withAnimation(.smooth(duration: 0.6)) { settings.backdrop = chosen }
+        withAnimation(.smooth(duration: 0.6)) {
+            if chosen == .aurora { settings.tint = tint }
+            settings.backdrop = chosen
+        }
         store.play(chosen.isSnowy ? .bells : .scene)
         dismiss()
+    }
+}
+
+/// Colors for Aurora, and a way to pick any other.
+struct TintPicker: View {
+    @Binding var tint: Tint
+    @Environment(ChatStore.self) private var store
+    @Environment(\.self) private var environment
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Tint.choices) { choice in
+                let isSelected = choice.tint == tint
+                Button {
+                    guard !isSelected else { return }
+                    tint = choice.tint
+                    store.play(.tap)
+                } label: {
+                    Circle()
+                        .fill(choice.tint.color)
+                        .overlay { Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1) }
+                        .frame(width: 26, height: 26)
+                        .padding(4)
+                        .overlay { if isSelected { Circle().strokeBorder(Color.ink, lineWidth: 2).transition(.scale(scale: 1.2).combined(with: .opacity)) } }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel(Text(choice.name))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+            ColorPicker("Any color", selection: custom, supportsOpacity: false)
+                .labelsHidden()
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .padding(.horizontal, 8)
+        .animation(.quick, value: tint)
+    }
+
+    private var custom: Binding<Color> {
+        Binding { tint.color } set: { tint = Tint($0, in: environment) }
     }
 }

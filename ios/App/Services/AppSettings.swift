@@ -36,6 +36,8 @@ final class AppSettings {
     var instructions: String { didSet { defaults.set(instructions, forKey: "instructions") } }
     var movingBackground: Bool { didSet { defaults.set(movingBackground, forKey: "movingBackground") } }
     var backdrop: Backdrop { didSet { defaults.set(backdrop.rawValue, forKey: "backdrop") } }
+    /// Aurora's color.
+    var tint: Tint { didSet { defaults.set(Int(tint.rawValue), forKey: "tint") } }
     var haptics: HapticLevel { didSet { defaults.set(haptics.rawValue, forKey: "hapticLevel") } }
     var links: LinkPlace { didSet { defaults.set(links.rawValue, forKey: "links") } }
     /// "en", "ar" or another language. Nil follows the app's language.
@@ -52,6 +54,7 @@ final class AppSettings {
         instructions = defaults.string(forKey: "instructions") ?? ""
         movingBackground = defaults.object(forKey: "movingBackground") == nil || defaults.bool(forKey: "movingBackground")
         backdrop = defaults.string(forKey: "backdrop").flatMap(Backdrop.init) ?? .aurora
+        tint = (defaults.object(forKey: "tint") as? Int).flatMap(UInt32.init(exactly:)).map { Tint(rawValue: $0) } ?? .pine
         // Before there were levels, haptics were on or off.
         let wasOff = defaults.object(forKey: "haptics") != nil && !defaults.bool(forKey: "haptics")
         haptics = defaults.string(forKey: "hapticLevel").flatMap(HapticLevel.init) ?? (wasOff ? .off : .strong)
@@ -61,4 +64,7 @@ final class AppSettings {
         visitor = defaults.string(forKey: "visitor") ?? UUID().uuidString.lowercased()
         defaults.set(visitor, forKey: "visitor")
     }
+
+    /// The colors in use.
+    @MainActor var palette: Palette { backdrop.palette(tint: tint) }
 }

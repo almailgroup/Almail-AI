@@ -57,6 +57,13 @@ struct CustomizeView: View {
             } footer: {
                 Text("Tap a theme to preview it first.")
             }
+            if settings.backdrop == .aurora {
+                Section("Aurora color") {
+                    TintPicker(tint: $settings.tint)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6))
+                        .listRowBackground(Color.card)
+                }
+            }
             Section {
                 Toggle("Moving background", isOn: $settings.movingBackground)
                     .disabled(settings.backdrop == .plain)
