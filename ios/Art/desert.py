@@ -21,8 +21,11 @@ def f(x,y):
     far=max(0,(y-230)/300)*20
     return big+mid+far*(0.5+0.5*noise.noise(Vector((x/200,3,1))))-min(1,max(0,(60-y)/60))*6
 q=1400 if BIG else 700
-grid(q,q,-260,260,-10,700,f,m,power=1.7)
-eye=f(0,0)
+dunes=grid(q,q,-260,260,-10,700,f,m,power=1.7)
+# The sand lies just above a copy that casts the shadows, or a low sun would draw every edge of the mesh.
+caster=dunes.copy();bpy.context.collection.objects.link(caster);caster.location.z=-0.35
+dunes.visible_shadow=False
+caster.visible_camera=caster.visible_diffuse=caster.visible_glossy=False
 camera((0,-6,21),(4,120,12.5),lens=30)
 wn=world()
 if DAY:

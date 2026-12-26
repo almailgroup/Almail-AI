@@ -75,6 +75,8 @@ enum Backdrop: String, CaseIterable, Identifiable {
         switch self {
         case .aurora: 0.75
         case .lights: 1.25
+        // Mist and petals are soft, so they need fewer dots.
+        case .fireflies, .rose: 1.5
         default: 2
         }
     }

@@ -330,7 +330,8 @@ enum BackdropScenes {
     private static let fireflies = """
         // A few lights that wander, each at its own pace.
         static float3 wander(float3 color, float3 warm, float2 place, float2 size, float t, float top) {
-            for (int i = 0; i < 14; i++) {
+            if (place.y > size.y * (0.05 + top) + 112.0) return color;
+            for (int i = 0; i < 10; i++) {
                 float n = float(i);
                 float a = hash(float2(n, 1.0)), b = hash(float2(n, 2.0)), c = hash(float2(n, 3.0));
                 float2 at = size * float2(a, 0.05 + top * b);
@@ -350,8 +351,9 @@ enum BackdropScenes {
             float3 color = look(photo, uv);
             // Mist passes between the trees, where the light already is.
             float2 q = uv * float2(2.6, 5.5) - float2(t * 0.030, t * 0.006);
-            float mist = cloud(q) * 0.65 + cloud(q * 2.1 + float2(t * 0.02, 3.0)) * 0.35;
             float low = smoothstep(0.30, 0.55, uv.y) * smoothstep(0.98, 0.62, uv.y);
+            float mist = cloud(q);
+            if (low > 0.0) mist = mix(mist, cloud(q * 2.1 + float2(t * 0.02, 3.0)), 0.35 * low);
             float3 haze = mix(float3(0.26, 0.38, 0.32), float3(0.93, 0.95, 0.88), light);
             color = mix(color, haze, smoothstep(0.42, 0.82, mist) * low * mix(0.42, 0.45, light));
             color *= 1.0 + (mist - 0.5) * 0.22 * smoothstep(0.55, 0.30, uv.y);
@@ -369,7 +371,7 @@ enum BackdropScenes {
             // Light passes slowly across the petals.
             float sweep = noise(float2(uv.x * 1.6 + uv.y * 1.1 - t * 0.10, t * 0.05));
             color *= 1.0 + (sweep - 0.45) * mix(0.55, 0.14, light);
-            for (int i = 0; i < 16; i++) {
+            for (int i = 0; i < 9; i++) {
                 float n = float(i);
                 float a = hash(float2(n, 1.0)), b = hash(float2(n, 2.0)), c = hash(float2(n, 3.0));
                 float2 at = size * float2(a, fract(b + t * (0.004 + 0.006 * c))) + float2(sin(t * (0.12 + 0.1 * c) + n * 2.0) * 34.0, 0.0);
