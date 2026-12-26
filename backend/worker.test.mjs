@@ -33,7 +33,7 @@ const all = async (response) => (await response.text()).trim().split("\n").map((
   const { model, ...event } = JSON.parse(line);
   return event;
 });
-const events = async (response) => (await all(response)).filter(({ type }) => type !== "start" && type !== "status");
+const events = async (response) => (await all(response)).filter(({ type }) => type !== "start" && type !== "status").map(({ searches, ...event }) => event);
 const sse = (...chunks) => new Response(chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\r\n\r\n`).join(""));
 const says = (text, finishReason) => ({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason }] });
 
@@ -162,7 +162,7 @@ for (const [name, env] of [["in memory", {}], ["with a database", { DB: d1() }]]
 
 test("tells the site it is ready, without revealing the key", async () => {
   const response = await worker.fetch(new Request("https://worker.test/", { headers: { Origin: SITE } }), { GEMINI_API_KEY: "secret-key" });
-  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true, version: 6, search: "wikipedia" });
+  assert.deepEqual(await response.json(), { name: "almail-ai", ready: true, version: 7, search: "wikipedia" });
 });
 
 test("each person in an office has their own limit, and the office has one too", async () => {
@@ -335,7 +335,7 @@ test("says it's slow when every model stays silent, and lets them all go", async
   const calls = gemini(silent);
   const answer = post(hello).then(all);
   await begun(calls);
-  await seconds(52);
+  await seconds(77);
   assert.deepEqual(said(await answer), [{ type: "error", code: "slow" }]);
   assert.equal(calls.length, 3);
   assert.ok(calls.every(({ signal }) => signal.aborted));
@@ -343,11 +343,11 @@ test("says it's slow when every model stays silent, and lets them all go", async
 
 test("a reply that starts just before the deadline is still finished", async () => {
   ownClock();
-  // The deadline is 50 seconds.
-  const calls = gemini(timed([15, thought], [30, thought], [47, says("The answer")], [53, says(" is 42.", "STOP")]), silent);
+  // The deadline is 75 seconds.
+  const calls = gemini(timed([15, thought], [30, thought], [45, thought], [60, thought], [72, says("The answer")], [78, says(" is 42.", "STOP")]), silent);
   const answer = post(hello).then(all);
   await begun(calls);
-  await seconds(56);
+  await seconds(81);
   assert.deepEqual(said(await answer), [{ type: "text", text: "The answer" }, { type: "text", text: " is 42." }, { type: "done" }]);
 });
 
@@ -471,6 +471,8 @@ test("searches the web, gives the model what it found, and says so meanwhile", a
   });
   const told = await all(await post({ messages: [{ role: "user", text: "Who is Jane Doe?" }] }, { env: { TAVILY_API_KEY: "tvly" } }));
   assert.ok(told.some((event) => event.state === "searching"));
+  assert.equal(told.at(-1).searches.length, 1);
+  delete told.at(-1).searches;
   assert.deepEqual(told.slice(-2), [{ type: "text", text: `A chemist [${new URL(page.url).hostname}](${page.url}).` }, { type: "done" }]);
   assert.equal(searches.length, 1);
   assert.deepEqual([searches[0].key, searches[0].query, searches[0].topic], ["Bearer tvly", "Jane Doe chemist", "general"]);
@@ -548,4 +550,49 @@ test("news means the last month, even when the model writes it as words", async 
   const { searches } = online({ answers: [wants("Kuwait", { news: "true" }), () => sse(says("ok", "STOP"))], tavily: () => Response.json({ results: [] }), wikipedia: () => Response.json({}) });
   await events(await post(hello, { env: { TAVILY_API_KEY: "tvly" } }));
   assert.deepEqual([searches[0].topic, searches[0].time_range], ["news", "month"]);
+});
+
+test("searches whatever names the model gives the words, and for the question itself without any", async () => {
+  const call = (args) => () => sse({ candidates: [{ content: { parts: [{ functionCall: { name: "search_web", args } }] }, finishReason: "STOP" }] });
+  for (const [args, wanted] of [
+    [{ queries: ["KWD to USD", "dinar rate"] }, "KWD to USD"],
+    [{ q: "KWD to USD", news: "true" }, "KWD to USD"],
+    [{ query: ["KWD to USD"] }, "KWD to USD"],
+    [{ query: "  ", news: true }, "hello there"],
+    [{}, "hello there"],
+    [undefined, "hello there"],
+  ]) {
+    const { searches } = online({ answers: [call(args), () => sse(says("3.2 [1]", "STOP"))], tavily: () => Response.json({ results: [page] }) });
+    const told = await all(await post({ messages: [{ role: "user", text: "hello there" }] }, { env: { TAVILY_API_KEY: "tvly" } }));
+    assert.equal(searches[0]?.query, wanted, JSON.stringify(args));
+    const [search] = told.at(-1).searches;
+    assert.deepEqual([search.asked, search.found], [Object.keys(args ?? {}).join(), 1]);
+  }
+});
+
+test("news that finds nothing becomes an ordinary search", async () => {
+  let count = 0;
+  const { searches } = online({ answers: [wants("Kuwait", { news: true }), () => sse(says("ok [1]", "STOP"))], tavily: () => Response.json({ results: count++ ? [page] : [] }) });
+  await events(await post(hello, { env: { TAVILY_API_KEY: "tvly" } }));
+  assert.deepEqual(searches.map(({ topic }) => topic), ["news", "general"]);
+});
+
+test("a second model starts with what the first one found", async () => {
+  const { asked, searches } = online({
+    answers: [wants("Jane Doe"), () => new Response("busy", { status: 503 }), () => sse(says("A chemist [1].", "STOP"))],
+    tavily: () => Response.json({ results: [page] }),
+  });
+  const told = await events(await post(hello, { env: { TAVILY_API_KEY: "tvly" } }));
+  assert.equal(told[0].text, `A chemist [example.com](${page.url}).`);
+  assert.equal(searches.length, 1);
+  assert.equal(asked[2].contents.length, 1);
+  assert.match(asked[2].contents[0].parts.at(-1).text, /already found[^]*Jane Doe is a chemist/);
+  assert.equal(asked[0].contents[0].parts.length, asked[2].contents[0].parts.length - 1);
+});
+
+test("says why a search failed, without saying what was searched for", async () => {
+  online({ answers: [wants("secret words"), () => sse(says("Nothing", "STOP"))], tavily: () => new Response("secret words", { status: 429 }), wikipedia: () => new Response("no", { status: 403 }) });
+  const { searches } = (await all(await post(hello, { env: { TAVILY_API_KEY: "tvly" } }))).at(-1);
+  assert.equal(searches[0].trouble, "tavily 429,wikipedia 403");
+  assert.doesNotMatch(JSON.stringify(searches), /secret/);
 });

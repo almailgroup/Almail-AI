@@ -25,7 +25,7 @@ const SETTINGS = {
   thinkingPatienceSeconds: 15,
   calculatingPatienceSeconds: 35,
   /** How long to look for an answer before giving up. */
-  giveUpSeconds: 50,
+  giveUpSeconds: 75,
   thinkingGiveUpSeconds: 240,
   /** How long an answer may pause once it has started, and how long to wait when there's nobody left to ask. */
   pauseSeconds: 45,
@@ -44,7 +44,7 @@ const SETTINGS = {
   sitePerDay: 500,
 };
 
-const VERSION = 6;
+const VERSION = 7;
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
 const MAX_BODY_BYTES = 14_000_000;
 const MAX_MESSAGES = 60;
@@ -211,13 +211,15 @@ function buildRequest({ messages, instructions, think }) {
   const about = String(instructions ?? "").trim().slice(0, 2000);
   return {
     think,
+    question: String(messages.at(-1).text ?? "").trim(),
     // Gemini won't calculate when a PDF is attached.
     calculates: think && !hasPdf,
     /**
      * Long chats take a while to turn into text, so call this as little as possible.
-     * The rounds are what a model searched for so far, and what was found.
+     * The rounds are what a model searched for so far, and what was found. What's
+     * known is what other models found before this one was asked.
      */
-    toBody: ({ calculates, searches }, rounds = []) =>
+    toBody: ({ calculates, searches }, rounds = [], known = []) =>
       JSON.stringify({
         system_instruction: {
           parts: [{
@@ -229,7 +231,7 @@ function buildRequest({ messages, instructions, think }) {
               (about ? `\n\nThe user set these instructions for how you should reply:\n${about}` : ""),
           }],
         },
-        contents: [...contents, ...rounds.flatMap(({ parts, found }) => [{ role: "model", parts }, { role: "user", parts: found }])],
+        contents: [...(known.length ? withKnown(contents, known) : contents), ...rounds.flatMap(({ parts, found }) => [{ role: "model", parts }, { role: "user", parts: found }])],
         ...(calculates || searches ? { tools: [...(calculates ? [{ code_execution: {} }] : []), ...(searches ? [SEARCH_TOOL] : [])] } : {}),
         ...(searches
           ? {
@@ -249,6 +251,22 @@ function buildRequest({ messages, instructions, think }) {
   };
 }
 
+/** The conversation, with the pages that were already found next to the last question. */
+function withKnown(contents, known) {
+  const last = contents.at(-1);
+  const text = `Pages already found by searching the web for this. Search again only if they don't have the answer.\n${JSON.stringify({ results: known, how_to_cite: HOW_TO_CITE })}`;
+  return [...contents.slice(0, -1), { ...last, parts: [...last.parts, { text }] }];
+}
+
+/**
+ * The words to search for. Lighter models don't always use the names they were
+ * given, so any words will do, and without any, the question itself.
+ */
+function wordsToFind(args, question) {
+  const words = (value) => (Array.isArray(value) ? value.map(words).find(Boolean) : typeof value === "string" && !/^(true|false)?$/i.test(value.trim()) ? value.trim() : undefined);
+  return (words(args.query) ?? words(args.queries) ?? words(Object.values(args)) ?? question).slice(0, 300);
+}
+
 /** Endings that mean Gemini won't answer. Any other odd ending is worth another try. */
 const BLOCKED = ["SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "ESCALATION", "PUP_LIMITED_DISABLED"];
 /** If every model fails for its own reason, the visitor hears the most useful one. */
@@ -258,7 +276,7 @@ const PROBLEMS = ["blocked", "slow", "busy", "quota", "setup", "failed"];
 const resting = new Map();
 
 /** Yields {type:"text"} and {type:"status"} events, then {type:"done"} or {type:"error"}. */
-async function* answer({ think, calculates, toBody }, env, stopped) {
+async function* answer({ think, question, calculates, toBody }, env, stopped) {
   const key = env.GEMINI_API_KEY;
   const all = think ? SETTINGS.thinkingModels : SETTINGS.models;
   const awake = all.filter((model) => !(resting.get(model) > Date.now()));
@@ -269,7 +287,7 @@ async function* answer({ think, calculates, toBody }, env, stopped) {
   const running = new Set();
   // Bytes, so that asking several models doesn't mean encoding a big file several times.
   const tools = { calculates, searches: true };
-  const encode = (rounds) => new TextEncoder().encode(toBody(tools, rounds));
+  const encode = (rounds, known) => new TextEncoder().encode(toBody(tools, rounds, known));
   let body = encode();
   // Big files take a while just to arrive.
   const patience = SETTINGS.patienceSeconds * (body.length > 1_000_000 ? 2 : 1) * 1000;
@@ -299,16 +317,28 @@ async function* answer({ think, calculates, toBody }, env, stopped) {
   const searched = new Map();
   /** Every page found, in order. Models refer to them by number. */
   const sources = [];
-  const find = ({ query, news }) => {
-    query = String(query ?? "").trim().slice(0, 300);
-    const isNews = String(news) === "true";
+  /** The same pages, with what they say. */
+  const known = [];
+  /** How the searches went, for finding faults. Never what was searched for. */
+  const searches = [];
+  const find = (args) => {
+    const query = wordsToFind(args, question);
+    const isNews = String(args.news) === "true";
     const name = `${isNews}|${query.toLowerCase()}`;
     if (!searched.has(name)) {
-      searched.set(name, (query ? searchWeb(query, isNews, env, stopped) : Promise.resolve([])).then((pages) => pages.map(({ url, ...page }) => {
-        let index = sources.findIndex((source) => source.url === url);
-        if (index < 0) index = sources.push({ url, site: siteName(url) }) - 1;
-        return { source: index + 1, site: sources[index].site, ...page };
-      })));
+      const began = Date.now();
+      const trouble = [];
+      searched.set(name, (query ? searchWeb(query, isNews, env, stopped, trouble) : Promise.resolve([])).then((pages) => {
+        searches.push({ asked: Object.keys(args).join(), found: pages.length, ms: Date.now() - began, ...(trouble.length ? { trouble: trouble.join() } : {}) });
+        return pages.map(({ url, ...page }) => {
+          let index = sources.findIndex((source) => source.url === url);
+          const isNew = index < 0;
+          if (isNew) index = sources.push({ url, site: siteName(url) }) - 1;
+          const result = { source: index + 1, site: sources[index].site, ...page };
+          if (isNew) known.push(result);
+          return result;
+        });
+      }));
     }
     return searched.get(name);
   };
@@ -322,7 +352,7 @@ async function* answer({ think, calculates, toBody }, env, stopped) {
   const ask = async (attempt) => {
     const rounds = attempt.rounds;
     const using = { ...tools };
-    const sent = rounds.length ? encode(rounds) : body;
+    const sent = rounds.length || attempt.known.length ? encode(rounds, attempt.known) : body;
     const response = await fetch(`${GEMINI}/${attempt.model}:streamGenerateContent?alt=sse`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -390,7 +420,7 @@ async function* answer({ think, calculates, toBody }, env, stopped) {
     do model = waiting.shift();
     while (failed.has(model));
     if (!model) return;
-    const attempt = { model, controller: new AbortController(), began: heard, silent: true, rounds: [] };
+    const attempt = { model, controller: new AbortController(), began: heard, silent: true, rounds: [], known: known.slice(0, MAX_PAGES * 2) };
     running.add(attempt);
     ask(attempt).catch((error) => report(attempt, { failed: "busy", rest: attempt.silent ? 15 : 0, outcome: "error", detail: error }));
   };
@@ -470,8 +500,8 @@ async function* answer({ think, calculates, toBody }, env, stopped) {
           return;
         }
         if (winner) {
-          yield* rest(news.finished === "STOP" && from.rounds.length > 0);
-          yield news.finished === "STOP" ? { type: "done", model: from.model } : { type: "error", code: "cut" };
+          yield* rest(news.finished === "STOP" && from.rounds.length + from.known.length > 0);
+          yield news.finished === "STOP" ? { type: "done", model: from.model, ...(searches.length ? { searches } : {}) } : { type: "error", code: "cut" };
           return;
         }
         problems.add(news.finished === "MAX_TOKENS" ? "slow" : "busy");
@@ -517,7 +547,7 @@ class Citer {
   held = "";
   /** The backticks that opened the code being written, in which brackets mean something else. */
   code = "";
-  /** Already linked on this line. */
+  /** Sites already linked on this line. */
   linked = new Set();
   hasLinks = false;
   tail = "";
@@ -568,8 +598,8 @@ class Citer {
       const wanted = [...new Set(numbers.split(/\D+/).map(Number))];
       // Not sources at all, but a year, say, or a range in math.
       if (wanted.some((number) => number < 1 || number > 60)) return all;
-      const found = wanted.map((number) => this.sources[number - 1]).filter((source) => source && !this.linked.has(source));
-      for (const source of found) this.linked.add(source);
+      const found = wanted.map((number) => this.sources[number - 1]).filter((source, at, all) => source && !this.linked.has(source.site) && all.findIndex((other) => other?.site === source.site) === at);
+      for (const source of found) this.linked.add(source.site);
       if (found.length) this.hasLinks = true;
       return found.map((source) => ` ${this.link(source)}`).join("");
     });
@@ -577,19 +607,24 @@ class Citer {
 }
 
 /** Finds pages about something. Returns none if nothing could be found, so an answer is still given. */
-async function searchWeb(query, news, env, stopped) {
+async function searchWeb(query, news, env, stopped, trouble = []) {
   const signal = AbortSignal.any([stopped, AbortSignal.timeout(SETTINGS.searchSeconds * 1000)]);
   let pages = [];
   // The words that were searched for are never logged.
   if (env.TAVILY_API_KEY) {
-    pages = await searchTavily(query, news, env.TAVILY_API_KEY, signal).catch((error) => {
-      console.error("Tavily failed, so trying Wikipedia:", String(error).slice(0, 200));
-      return [];
-    });
+    pages = await searchTavily(query, news, env.TAVILY_API_KEY, signal)
+      // Not everything recent is in the news.
+      .then((found) => (found.length || !news ? found : searchTavily(query, false, env.TAVILY_API_KEY, signal)))
+      .catch((error) => {
+        console.error("Tavily failed, so trying Wikipedia:", String(error).slice(0, 200));
+        trouble.push(`tavily ${error.message?.match(/^\d{3}/)?.[0] ?? error.name}`);
+        return [];
+      });
   }
   if (!pages.length && !stopped.aborted) {
     pages = await searchWikipedia(query, AbortSignal.any([stopped, AbortSignal.timeout(SETTINGS.searchSeconds * 500)])).catch((error) => {
       console.error("Wikipedia failed:", String(error).slice(0, 200));
+      trouble.push(`wikipedia ${error.message?.match(/^\d{3}/)?.[0] ?? error.name}`);
       return [];
     });
   }
