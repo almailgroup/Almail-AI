@@ -15,7 +15,6 @@ final class AppTests: XCTestCase {
             "-standIn", name.filter(\.isLetter), "-reset", reset ? "YES" : "NO", "-theme", theme, "-hasAgreed", hasAgreed ? "YES" : "NO",
             // A background that never rests makes every step slower.
             "-movingBackground", isMoving ? "YES" : "NO", "-backdrop", backdrop,
-            "-trace", name.filter(\.isLetter),
             "-AppleLanguages", "(\(language))", "-AppleLocale", language == "ar" ? "ar_KW" : "en_US",
         ] + more
         app.launch()

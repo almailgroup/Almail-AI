@@ -105,14 +105,12 @@ struct MessageList: View {
         .scrollEdgeEffectHidden(true, for: .top)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { old, new in
-            Trace.log("room \(old) -> \(new) held \(isHeld) settling \(isSettling)")
             room = new.height
             // Turned on its side, everything is measured anew.
             fullRoom = old.width == new.width ? max(fullRoom, new.height) : new.height
             if isHeld, !isSettling, let pinned { bring(pinned, reader) }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            Trace.log("keyboard held \(isHeld) live \(liveID != nil) nearEnd \(isNearEnd)")
             // It would hide the end of the reply.
             if isHeld, liveID == nil, isNearEnd {
                 isHeld = false
@@ -132,7 +130,6 @@ struct MessageList: View {
         .modifier(MinimizingToolbar(isOn: !isHeld))
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { place.top = $1 }
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
-            Trace.log("fit h \(new.height) room \(new.room) nearEnd \(new.isNearEnd) layoutRoom \(room) held \(isHeld) following \(isFollowing) live \(liveID != nil) top \(place.top)")
             if isTall != new.isTall { isTall = new.isTall }
             if isNearEnd != new.isNearEnd { withAnimation(.snappy) { isNearEnd = new.isNearEnd } }
             if isHeld, !isSettling, let pinned, let top = place.turns[pinned], abs(top - place.top) > 2 {
@@ -148,7 +145,6 @@ struct MessageList: View {
             }
         }
         .onScrollPhaseChange { old, new in
-            Trace.log("phase \(old) -> \(new)")
             if new == .interacting {
                 drags += 1
                 isHeld = false
@@ -229,7 +225,6 @@ struct MessageList: View {
                 // Another question has taken over.
                 if Task.isCancelled { return }
                 guard isHeld, pinned == turn, self.drags == drags, timesRight < 2 else { break }
-                Trace.log("bring turn at \(place.turns[turn] ?? -1) top \(place.top) right \(timesRight)")
                 if let top = place.turns[turn], abs(top - place.top) < 2 {
                     timesRight += 1
                 } else {
