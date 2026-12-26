@@ -103,6 +103,22 @@ struct MessageList: View {
         // Words fade out before they reach the title, so the two never overlap.
         .scrollEdgeEffectHidden(true, for: .top)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barHeight = $0 }
+        // What a scroll view says about its insets can't be trusted while the keyboard moves.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { old, new in
+            Trace.log("room \(old) -> \(new) held \(isHeld) settling \(isSettling)")
+            room = new.height
+            // Turned on its side, everything is measured anew.
+            fullRoom = old.width == new.width ? max(fullRoom, new.height) : new.height
+            if isHeld, !isSettling, let pinned { bring(pinned, reader) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            Trace.log("keyboard held \(isHeld) live \(liveID != nil) nearEnd \(isNearEnd)")
+            // It would hide the end of the reply.
+            if isHeld, liveID == nil, isNearEnd {
+                isHeld = false
+                follow(true)
+            }
+        }
         .mask {
             VStack(spacing: 0) {
                 LinearGradient(stops: [.init(color: .clear, location: 0.86), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
@@ -116,24 +132,9 @@ struct MessageList: View {
         .modifier(MinimizingToolbar())
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { place.top = $1 }
         .onScrollGeometryChange(for: Fit.self) { Fit($0) } action: { old, new in
-            if room != new.room {
-                room = new.room
-                // Turned on its side, everything is measured anew.
-                fullRoom = old.width == new.width ? max(fullRoom, old.room, new.room) : new.room
-            }
+            Trace.log("fit h \(new.height) room \(new.room) nearEnd \(new.isNearEnd) layoutRoom \(room) held \(isHeld) following \(isFollowing) live \(liveID != nil) top \(place.top)")
             if isTall != new.isTall { isTall = new.isTall }
             if isNearEnd != new.isNearEnd { withAnimation(.snappy) { isNearEnd = new.isNearEnd } }
-            if isHeld, liveID == nil, old.isNearEnd, new.room < old.room - 100 {
-                // The keyboard came up, and would hide the end of the reply.
-                isHeld = false
-                follow(true)
-                reader.scrollTo(Self.end, anchor: .bottom)
-                return
-            }
-            if isHeld, !isSettling, old.room != new.room, let pinned {
-                // The keyboard or a bar came or went.
-                bring(pinned, reader)
-            }
             if new.isNearEnd || !new.isTall {
                 // While a reply is written, it takes a finger to start following.
                 if liveID == nil, !isHeld { follow(true) }
@@ -144,6 +145,7 @@ struct MessageList: View {
             }
         }
         .onScrollPhaseChange { old, new in
+            Trace.log("phase \(old) -> \(new)")
             if new == .interacting {
                 drags += 1
                 isHeld = false
@@ -224,6 +226,7 @@ struct MessageList: View {
                 // Another question has taken over.
                 if Task.isCancelled { return }
                 guard isHeld, pinned == turn, self.drags == drags, timesRight < 2 else { break }
+                Trace.log("bring turn at \(place.turns[turn] ?? -1) top \(place.top) right \(timesRight)")
                 if let top = place.turns[turn], abs(top - place.top) < 2 {
                     timesRight += 1
                 } else {
@@ -274,7 +277,6 @@ private final class Place {
 
 /// How the conversation fits on the screen.
 private struct Fit: Equatable {
-    var width: CGFloat
     var height: CGFloat
     /// What the bars and keyboard leave free.
     var room: CGFloat
@@ -282,7 +284,6 @@ private struct Fit: Equatable {
     var isTall: Bool { height > room + 1 }
 
     init(_ geometry: ScrollGeometry) {
-        width = geometry.containerSize.width
         height = geometry.contentSize.height
         room = geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
         isNearEnd = geometry.visibleRect.maxY >= geometry.contentSize.height + geometry.contentInsets.bottom - 60
