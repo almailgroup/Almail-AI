@@ -1,0 +1,57 @@
+# Temporary: a quick look at one thing in the iPhone app.
+name: Quick check
+on:
+  workflow_dispatch:
+    inputs:
+      commit: { description: What to look at, default: main }
+permissions:
+  contents: read
+concurrency:
+  group: quick ${{ inputs.commit }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: ios
+jobs:
+  look:
+    name: Look on ${{ matrix.ios }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ios: iOS 27, runner: xcode-27, xcode: "27.2", device: "iPhone 18 Pro", version: "27.2" }
+          - { ios: iOS 26, runner: macos-26, xcode: "26.6", device: "iPhone 17", version: "26.5" }
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+      DESTINATION: platform=iOS Simulator,name=${{ matrix.device }},OS=${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ inputs.commit }}" }
+      - run: ./generate.sh
+      - name: Build
+        run: |
+          for i in $(seq 24); do
+            xcrun simctl list devices "iOS ${{ matrix.version }}" available | grep -q "${{ matrix.device }} (" && break
+            sleep 5
+          done
+          xcodebuild build-for-testing -project AlmailAI.xcodeproj -scheme AlmailAI -destination "$DESTINATION" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:" build.log; exit 1; }
+      - name: Test
+        run: |
+          for t in testScrolling; do
+            ./test.sh $t UITests/AppTests/$t || failed=1
+          done
+          exit ${failed:-0}
+      - name: What happened
+        if: always()
+        run: tail -n +1 /tmp/almail-*.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Quick, ${{ matrix.ios }}
+          path: |
+            ios/screenshots
+            ios/*.log
+          retention-days: 3

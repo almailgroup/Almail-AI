@@ -13,6 +13,9 @@ struct AlmailAIApp: App {
                 .environment(store.settings)
                 .environment(speaker)
                 .tint(Color.brand)
+                #if DEBUG
+                .onAppear { ScrollTrace.start() }
+                #endif
         }
         .onChange(of: scenePhase) {
             if scenePhase == .active { HapticPlayer.wake() } else { store.saveEverything() }
@@ -33,7 +36,10 @@ extension ChatStore {
                 try? FileManager.default.removeItem(at: folder)
                 UserDefaults.standard.removeObject(forKey: "drafts")
             }
-            return ChatStore(settings: settings, folder: folder, assistant: StandInAssistant())
+            let store = ChatStore(settings: settings, folder: folder, assistant: StandInAssistant())
+            let turns = UserDefaults.standard.integer(forKey: "longChat")
+            if turns > 0 { store.addSamples(turns: turns) }
+            return store
         }
         #endif
         return ChatStore(settings: settings, folder: .applicationSupportDirectory, assistant: WorkerAssistant(visitor: settings.visitor))

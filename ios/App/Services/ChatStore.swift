@@ -89,6 +89,14 @@ final class ChatStore {
         drafts = saved.mapValues { Draft(text: $0) }
     }
 
+    #if DEBUG
+    /// Only for tests.
+    func load(samples: [Chat]) {
+        chats = samples
+        currentID = samples.first?.id
+    }
+    #endif
+
     var current: Chat? { chats.first { $0.id == currentID } }
     /// The chats in the list. Temporary ones aren't.
     var saved: [Chat] { chats.filter { !$0.temporary } }

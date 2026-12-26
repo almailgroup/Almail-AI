@@ -165,6 +165,26 @@ final class AppTests: XCTestCase {
         see("Version 1 of 2")
     }
 
+    /// Goes up and down a long chat and the list of chats.
+    func testScrolling() {
+        for backdrop in ["aurora", "christmas"] {
+            launch(isMoving: true, backdrop: backdrop, more: ["-longChat", "30", "-scrollTrace", "YES"])
+            see("Question 30: how do I make coffee?")
+            let page = app.scrollViews.firstMatch
+            Thread.sleep(forTimeInterval: 2)
+            for _ in 1...9 { page.swipeDown(velocity: .fast) }
+            for _ in 1...3 { page.swipeUp(velocity: .slow) }
+            for _ in 1...9 { page.swipeUp(velocity: .fast) }
+            snap("30 Long chat, \(backdrop)")
+            guard backdrop == "aurora" else { continue }
+            openSidebar()
+            app.buttons["See all"].tap()
+            Thread.sleep(forTimeInterval: 1)
+            for _ in 1...4 { app.swipeUp(velocity: .fast) }
+            for _ in 1...4 { app.swipeDown(velocity: .fast) }
+        }
+    }
+
     func testListOfChats() {
         launch()
         send("Plan a weekend trip to Failaka island")
