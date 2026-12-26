@@ -32,6 +32,9 @@ enum WebPage {
         case .light: .light
         case .dark: .dark
         }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "pageAsSheet") { viewer.modalPresentationStyle = .pageSheet }
+        #endif
         top.present(viewer, animated: true)
         return true
     }
