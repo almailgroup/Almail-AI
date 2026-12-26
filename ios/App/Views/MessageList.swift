@@ -29,15 +29,6 @@ struct MessageList: View {
     /// Goes up each time a finger moves the page.
     @State private var drags = 0
     @State private var highlighted: String?
-    /// Whether messages are only laid out as they come near the screen. Their heights are guesses until then,
-    /// and each wrong guess makes the page jump a little, so only very long chats do this.
-    @State private var isLazy: Bool
-
-    init(chat: Chat) {
-        self.chat = chat
-        let path = chat.path
-        _isLazy = State(initialValue: path.count > 80 || path.reduce(0) { $0 + $1.text.utf8.count } > 80_000)
-    }
 
     private static let end = "end"
     nonisolated private static let page = "page"
@@ -81,7 +72,7 @@ struct MessageList: View {
     private func conversation(_ reader: ScrollViewProxy) -> some View {
         ScrollView {
             Group {
-                if isLazy { LazyVStack(spacing: 16) { rows } } else { VStack(spacing: 16) { rows } }
+                if !Without.has("lazy") { LazyVStack(spacing: 16) { rows } } else { VStack(spacing: 16) { rows } }
             }
             .padding(.horizontal, 18)
             .frame(maxWidth: 760)

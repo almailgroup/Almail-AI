@@ -171,12 +171,13 @@ final class AppTests: XCTestCase {
             launch(isMoving: isMoving, more: ["-longChat", "30", "-scrollTrace", "YES", "-without", part])
             Thread.sleep(forTimeInterval: 5)
             let window = app.windows.firstMatch
-            for _ in 1...4 { window.swipeDown(velocity: .fast) }
+            for _ in 1...5 { window.swipeDown(velocity: .fast) }
+            for _ in 1...5 { window.swipeUp(velocity: .fast) }
         }
     }
 
-    func testScrollingA() { scroll(without: ["none", "selection", "geometry", "edge", "bar"]) }
-    func testScrollingB() { scroll(without: ["menu", "tap", "composer", "selection,geometry,edge,bar,menu,tap,composer"]); scroll(without: ["none"], isMoving: false) }
+    func testScrollingA() { scroll(without: ["none", "lazy", "edge", "none"]) }
+    func testScrollingB() { scroll(without: ["lazy", "composer", "selection,geometry,edge,bar,menu,tap,composer"]); scroll(without: ["none"], isMoving: false) }
 
     func testListOfChats() {
         launch()
