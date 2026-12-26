@@ -9,7 +9,7 @@ A native app written in Swift and SwiftUI, with Apple's Liquid Glass. It needs i
 - Searches the web when a question needs it, with links to the pages it used.
 - Opens those links on top of the chat, with a button for your own browser.
 - Voice typing and read aloud.
-- Moving backgrounds, each with its own colors: Aurora, Christmas, Night sky, Ocean, Desert, Forest, Rose, or Plain. They're chosen in Settings, under Customize.
+- Moving themes, each with its own colors: Aurora, Kuwait City, Christmas, Night sky, Rain, Ocean, Desert, Forest, Rose, or Plain. They're chosen in Settings, under Customize, with a full preview first.
 - Search, pin, rename, share and delete chats, and temporary chats that are never saved.
 - English and Arabic, light and dark.
 - "Ask Almail AI" in Siri, Shortcuts and Spotlight, a Home Screen and Lock Screen widget, and a Control Center button.

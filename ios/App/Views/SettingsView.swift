@@ -6,7 +6,7 @@ struct SettingsView: View {
             List {
                 Section {
                     NavigationLink { CustomizeView() } label: {
-                        SettingLabel("Customize", detail: "Backgrounds, and how Almail AI replies", symbol: "slider.horizontal.3")
+                        SettingLabel("Customize", detail: "Themes, and how Almail AI replies", symbol: "slider.horizontal.3")
                     }
                 }
                 .listRowBackground(Color.card)
@@ -46,12 +46,16 @@ struct CustomizeView: View {
     var body: some View {
         @Bindable var settings = settings
         List {
-            Section("Background") {
+            Section {
                 BackdropPicker()
                     .padding(6)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+            } header: {
+                Text("Themes")
+            } footer: {
+                Text("Tap a theme to preview it first.")
             }
             Section {
                 Toggle("Moving background", isOn: $settings.movingBackground)
@@ -82,7 +86,7 @@ private struct GeneralView: View {
         @Bindable var settings = settings
         List {
             Section {
-                Picker("Theme", selection: $settings.theme) {
+                Picker("Appearance", selection: $settings.theme) {
                     Text("Auto").tag(Theme.system)
                     Text("Light").tag(Theme.light)
                     Text("Dark").tag(Theme.dark)

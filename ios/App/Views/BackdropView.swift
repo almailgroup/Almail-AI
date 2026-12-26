@@ -6,9 +6,7 @@ import SwiftUI
 /// Moves by itself. Reduce Motion slows it down, Low Power Mode draws it less often,
 /// and the switch in Settings holds it still. Reduce Transparency leaves it out.
 struct BackdropView: View {
-    enum Mood { case home, reading, replying }
-
-    var mood: Mood
+    var mood: Backdrop.Mood
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.colorScheme) private var colorScheme
@@ -32,30 +30,36 @@ struct BackdropView: View {
 
     private var look: SceneLook {
         let backdrop = settings.backdrop
-        // Quieter behind a conversation, so the words stand out. It wakes up while a reply is written.
-        let (strength, speed): (Float, Float) = switch mood {
-        case .home: (1, 1)
-        case .reading: (backdrop.quiet.reading, 0.8)
-        case .replying: (backdrop.quiet.replying, backdrop.haste)
+        let speed: Float = switch mood {
+        case .home: 1
+        case .reading: 0.8
+        case .replying: backdrop.haste
         }
         return SceneLook(
-            backdrop: backdrop, strength: strength, speed: settings.movingBackground ? speed * (reduceMotion ? 0.5 : 1) : 0,
+            backdrop: backdrop, strength: backdrop.strength(mood), speed: settings.movingBackground ? speed * (reduceMotion ? 0.5 : 1) : 0,
             isLight: colorScheme == .light, framesPerSecond: isLowPower ? 15 : 30)
     }
 }
 
-/// A small picture of a background, for choosing one.
+/// A picture of a background, for choosing one.
 struct BackdropPreview: View {
     var backdrop: Backdrop
     var isMoving: Bool
+    var mood = Backdrop.Mood.home
+    /// Whether it shows a whole screen in a small space.
+    var isMiniature = true
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         ZStack {
             Color.page
-            if backdrop != .plain {
+            // On the whole screen, just as it will be.
+            if backdrop != .plain, isMiniature || !reduceTransparency {
                 SceneCanvas(look: SceneLook(
-                    backdrop: backdrop, strength: 1, speed: isMoving ? 1 : 0, isLight: colorScheme == .light, framesPerSecond: 30, isMiniature: true))
+                    backdrop: backdrop, strength: backdrop.strength(mood), speed: isMoving ? (reduceMotion ? 0.5 : 1) : 0,
+                    isLight: colorScheme == .light, framesPerSecond: 30, isMiniature: isMiniature))
             }
         }
         .accessibilityHidden(true)
@@ -85,7 +89,8 @@ private final class SceneView: UIView {
         didSet { if look != oldValue { refresh() } }
     }
 
-    private let painter: ScenePainter?
+    /// Takes a moment to get ready the first time.
+    private var painter: ScenePainter?
     private var link: CADisplayLink?
     /// Starts somewhere new each time. Held still, it's always the same picture.
     private var time = Float.random(in: 40...400)
@@ -102,14 +107,22 @@ private final class SceneView: UIView {
         self.look = look
         strength = 0
         speed = look.speed
-        painter = ScenePainter.painter(for: look.backdrop)
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         isOpaque = false
+        Task { [weak self] in
+            let painter = await ScenePainter.ready(for: look.backdrop)
+            self?.begin(with: painter)
+        }
+    }
+
+    private func begin(with painter: ScenePainter?) {
         guard let painter, let layer = layer as? CAMetalLayer else { return }
+        self.painter = painter
         layer.device = painter.device
         layer.pixelFormat = .bgra8Unorm
         layer.isOpaque = true
+        refresh()
     }
 
     @available(*, unavailable)
@@ -156,7 +169,7 @@ private final class SceneView: UIView {
     }
 
     private func draw() {
-        guard window != nil, bounds.width > 0, let layer = layer as? CAMetalLayer else { return }
+        guard let painter, window != nil, bounds.width > 0, let layer = layer as? CAMetalLayer else { return }
         // How wide the picture is, in points.
         let width = look.isMiniature ? 390 : bounds.width
         // If the chip is still busy with the last picture, this one waits, so they never pile up.
@@ -166,7 +179,7 @@ private final class SceneView: UIView {
         }
         isDrawing = true
         isBehind = false
-        painter?.draw(in: .init(layer: layer), width: Float(width), time: time, strength: strength, light: look.isLight ? 1 : 0) { [weak self] in
+        painter.draw(in: .init(layer: layer), width: Float(width), time: time, strength: strength, light: look.isLight ? 1 : 0) { [weak self] in
             guard let self else { return }
             isDrawing = false
             // One that moves will be drawn again soon anyway.
@@ -184,6 +197,19 @@ final class ScenePainter: @unchecked Sendable {
     @MainActor static func painter(for backdrop: Backdrop) -> ScenePainter? {
         if painters[backdrop] == nil { painters[backdrop] = ScenePainter(backdrop) }
         return painters[backdrop]
+    }
+
+    @MainActor private static var underWay: [Backdrop: Task<ScenePainter?, Never>] = [:]
+
+    /// The same, made away from the main thread, so a page full of them opens smoothly.
+    @MainActor static func ready(for backdrop: Backdrop) async -> ScenePainter? {
+        if let painter = painters[backdrop] { return painter }
+        let task = underWay[backdrop] ?? Task.detached(priority: .userInitiated) { ScenePainter(backdrop) }
+        underWay[backdrop] = task
+        let painter = await task.value
+        painters[backdrop] = painter
+        underWay[backdrop] = nil
+        return painter
     }
 
     let device: any MTLDevice

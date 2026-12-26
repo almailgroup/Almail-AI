@@ -2,15 +2,17 @@ import SwiftUI
 
 /// The moving pictures to choose from. Each brings colors of its own.
 enum Backdrop: String, CaseIterable, Identifiable {
-    case aurora, christmas, stars, ocean, desert, fireflies, rose, plain
+    case aurora, kuwait, christmas, stars, rain, ocean, desert, fireflies, rose, plain
 
     var id: Self { self }
 
     var name: LocalizedStringKey {
         switch self {
         case .aurora: "Aurora"
+        case .kuwait: "Kuwait City"
         case .christmas: "Christmas"
         case .stars: "Night sky"
+        case .rain: "Rain"
         case .ocean: "Ocean"
         case .desert: "Desert"
         case .fireflies: "Forest"
@@ -22,8 +24,10 @@ enum Backdrop: String, CaseIterable, Identifiable {
     var palette: Palette {
         switch self {
         case .aurora, .plain: Palette(brand: 0x01796F, bubble: 0x01564F, highlight: (0x016A61, 0x45B5A7))
+        case .kuwait: Palette(brand: 0x0E7898, bubble: 0x0B5872, highlight: (0x0B6480, 0x74D2E8))
         case .christmas: Palette(brand: 0xC8102E, bubble: 0xA50E24, highlight: (0x016A61, 0x8FE0D2), card: 0x014D45)
         case .stars: Palette(brand: 0x4B4FD9, bubble: 0x3A3DA8, highlight: (0x4246C4, 0xA5A8FF))
+        case .rain: Palette(brand: 0x3F6BA0, bubble: 0x2E4D78, highlight: (0x355E90, 0xF4BC78))
         case .ocean: Palette(brand: 0x0A6EBD, bubble: 0x0B4F8A, highlight: (0x085A9C, 0x6CC0F5))
         case .desert: Palette(brand: 0xB4531F, bubble: 0x8A3F17, highlight: (0x9A4415, 0xF2A86B))
         case .fireflies: Palette(brand: 0x4F7A1E, bubble: 0x3B5C17, highlight: (0x45691A, 0xC5DB6A))
@@ -34,21 +38,35 @@ enum Backdrop: String, CaseIterable, Identifiable {
     /// Snow settles on what you write.
     var isSnowy: Bool { self == .christmas }
 
-    /// How clearly it shows behind a conversation, and while a reply is written.
-    var quiet: (reading: Float, replying: Float) {
-        switch self {
-        case .aurora, .rose, .plain: (0.4, 0.62)
+    enum Mood { case home, reading, replying }
+
+    /// How clearly it shows. Quieter behind a conversation, so the words stand out, and it wakes up while a reply is written.
+    func strength(_ mood: Mood) -> Float {
+        let (home, reading, replying): (Float, Float, Float) = switch self {
+        case .aurora, .plain: (1, 0.5, 0.75)
         // Its replies have a card of their own to stand on.
-        case .christmas: (0.8, 0.95)
-        case .stars, .ocean, .desert, .fireflies: (0.5, 0.65)
+        case .christmas: (1, 0.8, 0.95)
+        // All those windows and drops.
+        case .kuwait, .rain: (0.88, 0.45, 0.6)
+        case .stars, .ocean, .desert, .fireflies, .rose: (1, 0.5, 0.65)
+        }
+        return switch mood {
+        case .home: home
+        case .reading: reading
+        case .replying: replying
         }
     }
 
     /// How much faster it moves while a reply is written.
-    var haste: Float { [.aurora, .rose].contains(self) ? 2 : 1.3 }
+    var haste: Float { self == .aurora ? 2 : 1.3 }
 
     /// Dots drawn per point. Soft ones need fewer, which saves the battery.
-    var density: CGFloat { [.aurora, .rose].contains(self) ? 0.75 : 1.5 }
+    var density: CGFloat {
+        switch self {
+        case .aurora, .rain, .fireflies, .rose: 1.25
+        default: 1.5
+        }
+    }
 }
 
 struct Palette {

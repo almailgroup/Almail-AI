@@ -272,11 +272,37 @@ final class AppTests: XCTestCase {
         let christmas = app.buttons["Christmas"]
         XCTAssertTrue(christmas.waitForExistence(timeout: 5))
         snap("19c Customize")
+        // Looking at a theme doesn't choose it.
         christmas.tap()
+        let use = app.buttons["Use this theme"]
+        XCTAssertTrue(use.waitForExistence(timeout: 10), "There's no preview")
+        Thread.sleep(forTimeInterval: 1.5)
+        snap("19d Preview")
+        app.buttons["Chat"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        snap("19d Preview, chat")
+        app.buttons["Close preview"].tap()
+        XCTAssertTrue(use.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(christmas.isSelected, "Christmas was chosen by looking at it")
+        // From one to the next, and back.
+        christmas.tap()
+        XCTAssertTrue(use.waitForExistence(timeout: 10))
+        app.swipeLeft()
+        XCTAssertTrue(app.staticTexts["Night sky"].waitForExistence(timeout: 5), "The next theme didn't come")
+        Thread.sleep(forTimeInterval: 1)
+        app.buttons["Show in light mode"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        snap("19d Preview, light")
+        app.buttons["Show in dark mode"].tap()
+        app.swipeRight()
+        Thread.sleep(forTimeInterval: 1)
+        use.tap()
+        XCTAssertTrue(use.waitForNonExistence(timeout: 5))
         XCTAssertTrue(christmas.isSelected, "Christmas wasn't chosen")
         XCTAssertFalse(app.buttons["Aurora"].isSelected)
-        XCTAssertTrue(app.switches["Moving background"].exists)
         snap("19d Christmas chosen")
+        app.swipeUp()
+        XCTAssertTrue(app.switches["Moving background"].waitForExistence(timeout: 5))
     }
 
     /// Links open on top of the chat, or in the browser if that was chosen.

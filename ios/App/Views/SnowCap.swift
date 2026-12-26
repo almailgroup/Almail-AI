@@ -2,9 +2,9 @@ import SwiftUI
 
 extension View {
     /// Lets snow lie along the top of a rounded box, if the background is a snowy one.
-    /// It settles slowly on something new.
-    func snow(on radius: CGFloat, depth: CGFloat, seed: Int, isNew: Bool = false) -> some View {
-        modifier(Snow(radius: radius, depth: depth, seed: seed, isNew: isNew))
+    /// It settles slowly on something new. A preview says which background it shows.
+    func snow(on radius: CGFloat, depth: CGFloat, seed: Int, isNew: Bool = false, in backdrop: Backdrop? = nil) -> some View {
+        modifier(Snow(radius: radius, depth: depth, seed: seed, isNew: isNew, backdrop: backdrop))
     }
 }
 
@@ -13,12 +13,13 @@ private struct Snow: ViewModifier {
     var depth: CGFloat
     var seed: Int
     var isNew: Bool
+    var backdrop: Backdrop?
     @Environment(AppSettings.self) private var settings
     @State private var amount: CGFloat = 0
 
     func body(content: Content) -> some View {
         content.overlay {
-            if settings.backdrop.isSnowy {
+            if (backdrop ?? settings.backdrop).isSnowy {
                 SnowCap(radius: radius, depth: depth, seed: Double(seed % 1000), amount: amount)
                     .fill(LinearGradient(colors: [.white, .white, Color(red: 0.81, green: 0.9, blue: 0.92)], startPoint: .top, endPoint: .init(x: 0.5, y: 0.3)))
                     // A blurred shadow would be worked out again at every step of a scroll.
